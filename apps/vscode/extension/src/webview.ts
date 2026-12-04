@@ -2,13 +2,14 @@ import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
 import { clientSchema, type ViewMessage } from '../../protocol';
 import { Session } from './session';
+import { Copilot } from './copilot';
 
 export class ReaderView implements vscode.WebviewViewProvider, vscode.Disposable {
   private view?: vscode.WebviewView;
   private readonly session: Session;
 
   constructor(private readonly context: vscode.ExtensionContext) {
-    this.session = new Session(context, message => this.post(message));
+    this.session = new Session(context, message => this.post(message), new Copilot(vscode));
   }
 
   resolveWebviewView(view: vscode.WebviewView) {

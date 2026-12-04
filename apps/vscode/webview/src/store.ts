@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { SaveSummary } from '@devrealm/core';
-import type { ClientMessage, Generation, Pending, PublicSettings, ReaderGame, ViewMessage } from '../../protocol';
+import type { ClientMessage, CopilotModel, Generation, Pending, PublicSettings, ReaderGame, ViewMessage } from '../../protocol';
 import { generationId } from '../../protocol';
 
 type Page = 'home'|'create'|'reader'|'world'|'saves'|'settings';
@@ -15,11 +15,12 @@ type State = {
   page: Page; settingsBack: Page; game?: ReaderGame; settings?: PublicSettings;
   saves: SaveSummary[]; damaged: number; ready: boolean; loading: boolean;
   draft: string; draftFor?: string; pending?: Pending; retry?: Generation; notice?: Notice;
-  settingStatus?: {operation:'test'|'save'; message:string; error:boolean};
+  settingStatus?: {operation:'test'|'save'|'models'; message:string; error:boolean};
+  copilotModels: CopilotModel[];
 };
 export const useReader = create<State>(() => ({
   page: previous.page ?? 'home', settingsBack:previous.settingsBack ?? 'home',
-  saves: [], damaged: 0, ready: false, loading: false,
+  saves: [], damaged: 0, ready: false, loading: false, copilotModels:[],
   draft: previous.draft ?? '', draftFor:previous.draftFor, retry:previous.request,
 }));
 
@@ -105,6 +106,9 @@ window.addEventListener('message', ({data}: MessageEvent<ViewMessage>) => {
       break;
     case 'cancelled':
       set({pending:undefined, loading:false, retry:data.request, notice:{kind:'cancelled',message:'续写已取消'}});
+      break;
+    case 'copilotModels':
+      set({copilotModels:data.models, settingStatus:{operation:'models',message:data.error ?? '',error:!!data.error}});
       break;
     case 'settings':
       set({settings:data.settings, settingStatus:{operation:data.operation,message:data.message,error:false}});

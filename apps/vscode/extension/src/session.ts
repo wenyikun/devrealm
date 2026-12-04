@@ -6,6 +6,7 @@ import { JsonSaveStore } from '@devrealm/storage';
 import { xianxia } from '@devrealm/world-xianxia';
 import { generationId, type ClientMessage, type Generation, type Pending, type ReaderGame, type ViewMessage } from '../../protocol';
 import { SettingsStore } from './settings';
+import type { Copilot } from './copilot';
 
 const readingKey = 'reader.activeSave.v1';
 
@@ -19,9 +20,10 @@ export class Session {
   private loading = false;
   private testingSettings = false;
 
-  constructor(private readonly context: ExtensionContext, private readonly post: (message: ViewMessage) => void) {
+  constructor(private readonly context: ExtensionContext, private readonly post: (message: ViewMessage) => void,
+    private readonly copilot: Copilot) {
     this.saves = new JsonSaveStore(join(context.globalStorageUri.fsPath, 'phase1', 'saves'));
-    this.settings = new SettingsStore(context);
+    this.settings = new SettingsStore(context,copilot);
   }
 
   async receive(message: ClientMessage) {
@@ -43,9 +45,18 @@ export class Session {
           if (this.pending?.id === message.id) this.pending.controller.abort();
           return;
         case 'settings': return await this.updateSettings(message);
+        case 'copilotModels': return await this.listCopilotModels();
       }
     } catch (error) {
       this.post({type:'failed', message:describe(error)});
+    }
+  }
+
+  private async listCopilotModels() {
+    try {
+      this.post({type:'copilotModels',models:await this.copilot.list()});
+    } catch (error) {
+      this.post({type:'copilotModels',models:[],error:describe(error)});
     }
   }
 

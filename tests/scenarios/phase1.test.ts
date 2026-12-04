@@ -3,12 +3,12 @@ import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, afterEach, describe, expect, it } from 'vitest';
-import { MockProvider } from '@devrealm/ai';
 import { GameEngine, type PlayerAction } from '@devrealm/core';
 import { NarrativeGenerator } from '@devrealm/narrative';
 import { JsonSaveStore } from '@devrealm/storage';
 import { xianxia } from '@devrealm/world-xianxia';
 import { chronicle, firstFact, frame } from '../fixtures/chronicle';
+import { mockProvider } from '../fixtures/mock-provider';
 
 const profile = {name:'陆长生',address:'',origin:'village',background:''} as const;
 const free = (text: string): PlayerAction => ({id:randomUUID(),input:{kind:'free',text}});
@@ -17,7 +17,7 @@ describe('阶段 1 叙事与存档', () => {
   let directory: string;
   let store: JsonSaveStore;
   let saveId: string;
-  const setup = (reply = chronicle) => new GameEngine(xianxia,new NarrativeGenerator(new MockProvider(reply)),new JsonSaveStore(directory));
+  const setup = (reply = chronicle) => new GameEngine(xianxia,new NarrativeGenerator(mockProvider(reply)),new JsonSaveStore(directory));
 
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(),'devrealm-phase1-'));

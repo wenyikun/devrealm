@@ -1,28 +1,57 @@
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { ExtensionContext } from 'vscode';
+import { Copilot } from '../../apps/vscode/extension/src/copilot';
 import { Session } from '../../apps/vscode/extension/src/session';
 import type { ClientMessage, ViewMessage } from '../../apps/vscode/protocol';
+import { copilotApi } from '../fixtures/copilot-api';
+import { frame } from '../fixtures/chronicle';
 
-it('侧栏可创建游戏、流式续写、取消重试、回到大厅并在重启后继续', async () => {
+it('侧栏可选择和测试 Copilot、续写、取消重试并在重启后继续', async () => {
   const path = await mkdtemp(tmpdir() + '/devrealm-sidebar-');
-  const persisted = new Map();
+  const persisted = new Map<string,unknown>([['ai.settings.v1',{provider:'demo',endpoint:'',model:'',usage:false}]]);
   const secrets = new Map();
   const context = {
     globalStorageUri: {fsPath:path},
     globalState: {get:(key:string) => persisted.get(key),update:async (key:string,value:unknown) => {persisted.set(key,value);}},
     secrets: {get:async (key:string) => secrets.get(key),store:async (key:string,value:string) => {secrets.set(key,value);}},
   } as unknown as ExtensionContext;
+  const body = '陆长生低头端详，陶碗里放着半片折断的芦苇。';
+  const turn = frame(body,{
+    scene:{location:'青石村 · 陆家旧院',elapsedMinutes:1,present:['孟老七']},
+    options:['仔细看碗里有什么'],facts:[],
+  });
+  const sendRequest = vi.fn(async () => ({
+    async *text() {
+      yield turn.slice(0,10);
+      yield turn.slice(10);
+    },
+  }));
+  const model = {
+    id:'test-model', name:'Test Copilot',
+    async sendRequest() {
+      const response = await sendRequest();
+      return {text:response.text(), stream:response.text()};
+    },
+  };
+  const copilot = new Copilot(copilotApi([model]).api);
   const view: ViewMessage[] = [];
-  let session = new Session(context,message => view.push(message));
+  let session = new Session(context,message => view.push(message),copilot);
   const send = (request: ClientMessage) => session.receive(request);
   try {
     await send({type:'ready'});
     expect(view.at(-1)).toMatchObject({type:'init',settings:{provider:'unset'}});
-    await send({type:'settings',operation:'save',settings:{provider:'demo',endpoint:'',model:'',key:'',usage:false}});
-    expect(view.at(-1)).toMatchObject({type:'settings',settings:{provider:'demo'}});
+    await send({type:'copilotModels'});
+    expect(view.at(-1)).toEqual({type:'copilotModels',models:[{id:model.id,name:model.name}]});
+    const settings = {provider:'copilot',endpoint:'',model:model.id,key:'',usage:false} as const;
+    await send({type:'settings',operation:'save',settings});
+    expect(view.at(-1)).toMatchObject({type:'settings',settings:{provider:'copilot',model:model.id,hasKey:false}});
+    expect(sendRequest).not.toHaveBeenCalled();
+    expect(secrets.size).toBe(0);
+    await send({type:'settings',operation:'test',settings});
+    expect(view.at(-1)).toMatchObject({type:'settings',operation:'test',message:'连接成功。'});
     const id = randomUUID();
     await send({type:'start',id,profile:{name:'陆长生',address:'',origin:'village',background:''}});
     expect(view.at(-1)).toMatchObject({type:'game',game:{id,revision:0}});
@@ -45,9 +74,9 @@ it('侧栏可创建游戏、流式续写、取消重试、回到大厅并在重�
     expect(view.at(-1)).toMatchObject({type:'saves',saves:[{id,turns:1}]});
     await send({type:'load',id});
     session.dispose();
-    session = new Session(context,message => view.push(message));
+    session = new Session(context,message => view.push(message),copilot);
     await send({type:'ready'});
-    expect(view.at(-1)).toMatchObject({type:'init',settings:{provider:'demo'},game:{id,revision:1}});
+    expect(view.at(-1)).toMatchObject({type:'init',settings:{provider:'copilot',model:model.id},game:{id,revision:1}});
   } finally {
     session.dispose();
     await rm(path,{recursive:true,force:true});
