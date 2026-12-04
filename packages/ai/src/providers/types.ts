@@ -1,0 +1,11 @@
+export type Message = { role: 'system' | 'user'; content: string };
+export type Usage = { inputTokens?: number; outputTokens?: number; totalTokens?: number };
+export type Completion = { model: string; usage?: Usage };
+export type CompletionRequest = {
+  messages: Message[];
+  signal?: AbortSignal;
+  onText: (delta: string) => void;
+};
+export interface Provider {
+  complete(request: CompletionRequest): Promise<Completion>;
+}

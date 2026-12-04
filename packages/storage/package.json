@@ -1,0 +1,11 @@
+{
+  "name": "@devrealm/storage",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@devrealm/core": "workspace:*",
+    "proper-lockfile": "4.1.2"
+  }
+}

@@ -1,0 +1,27 @@
+import type { Fact, GameSave, Narrative, Profile, SaveSummary, WorldState } from './state';
+
+export type NarrationInput = {
+  lore: string;
+  worldRules: string;
+  state: WorldState;
+  recent: GameSave['turns'];
+  facts: Fact[];
+  action: string | null;
+};
+export type GenerationOptions = { signal?: AbortSignal; onText?: (delta: string) => void };
+export interface Narrator {
+  generate(input: NarrationInput, options?: GenerationOptions): Promise<Narrative>;
+}
+export type Opening = { state: WorldState; narrative?: Narrative };
+export interface WorldDefinition {
+  id: string;
+  lore: string;
+  rules: string;
+  opening(profile: Profile): Opening;
+}
+export interface SaveStore {
+  create(save: GameSave): Promise<GameSave>;
+  load(id: string): Promise<GameSave | null>;
+  list(): Promise<{ saves: SaveSummary[]; damaged: number }>;
+  commit(id: string, expectedRevision: number, candidate: GameSave): Promise<GameSave>;
+}

@@ -1,0 +1,139 @@
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { beforeEach, afterEach, describe, expect, it } from 'vitest';
+import { MockProvider } from '@devrealm/ai';
+import { GameEngine, type PlayerAction } from '@devrealm/core';
+import { NarrativeGenerator } from '@devrealm/narrative';
+import { JsonSaveStore } from '@devrealm/storage';
+import { xianxia } from '@devrealm/world-xianxia';
+import { chronicle, firstFact, frame } from '../fixtures/chronicle';
+
+const profile = {name:'陆长生',address:'',origin:'village',background:''} as const;
+const free = (text: string): PlayerAction => ({id:randomUUID(),input:{kind:'free',text}});
+
+describe('阶段 1 叙事与存档', () => {
+  let directory: string;
+  let store: JsonSaveStore;
+  let saveId: string;
+  const setup = (reply = chronicle) => new GameEngine(xianxia,new NarrativeGenerator(new MockProvider(reply)),new JsonSaveStore(directory));
+
+  beforeEach(async () => {
+    directory = await mkdtemp(join(tmpdir(),'devrealm-phase1-'));
+    store = new JsonSaveStore(directory);
+    saveId = randomUUID();
+  });
+  afterEach(() => rm(directory,{recursive:true,force:true}));
+
+  it('完成 30 个行动回合并中途重启，终局仍记得首回事实', async () => {
+    let engine = setup();
+    let save = await engine.startGame(saveId,profile);
+    const seen = new Set();
+    for (let number = 1; number <= 30; number++) {
+      if (number === 16) {
+        engine = setup();
+        expect(await engine.loadGame(saveId)).toEqual(save);
+      }
+      const options = save.turns.at(-1)!.options;
+      const request: PlayerAction = number % 2 === 0 && options.length && number < 30
+        ? {id:randomUUID(),input:{kind:'option',optionId:options[0].id}}
+        : free(number === 30 ? '带着粗陶碗去见孟老七' : '顺着自己的计划观察路口');
+      let streamed = '';
+      const old = save;
+      save = await engine.submitAction(saveId,save.revision,request,{onText:delta => {streamed += delta;}});
+      expect(save.revision).toBe(number);
+      expect(save.turns[number].body).toBe(streamed);
+      expect(streamed).not.toContain('@@TURN@@');
+      expect(save.state.scene.minute).toBeGreaterThanOrEqual(old.state.scene.minute);
+      expect(save.state.player.realm).toBe('凡人');
+      expect(seen.has(save.turns[number].action!.request.id)).toBe(false);
+      seen.add(request.id);
+      if (number === 12) expect(await engine.submitAction(saveId,old.revision,request)).toEqual(save);
+    }
+    expect(save.turns).toHaveLength(31);
+    expect(save.turns[30].body).toContain('孟老七看见陆长生带着粗陶碗');
+    expect(save.state.facts.filter(fact => fact.id === 'returned-bowl')).toHaveLength(1);
+    expect(save.state.facts.find(fact => fact.id === 'returned-bowl')?.sourceTurn).toBe(1);
+    expect(await setup().loadGame(saveId)).toEqual(save);
+    expect((await store.list()).saves[0].turns).toBe(30);
+  });
+
+  it('取消、坏输出和矛盾事实均不中途写盘，同一行动可安全重试', async () => {
+    const initial = await setup().startGame(saveId,profile);
+    const before = await readFile(join(directory,saveId + '.json'),'utf8');
+    const request = free('向孟老七接过粗陶碗');
+    const controller = new AbortController();
+    await expect(setup().submitAction(saveId,0,request,{
+      signal:controller.signal,onText:() => controller.abort(),
+    })).rejects.toMatchObject({name:'AbortError'});
+    await expect(setup(() => '模型连接中途停了').submitAction(saveId,0,request)).rejects.toThrow('完整');
+    await expect(setup(() => frame('断剑上写着王字。',{
+      scene:{location:initial.state.scene.location,elapsedMinutes:0,present:[]}, options:[],
+      facts:[{id:'sword-inscription',statement:'断剑的剑柄刻着王字。',about:['断剑'],kind:'observed'}],
+    })).submitAction(saveId,0,request)).rejects.toThrow('冲突');
+    expect(await readFile(join(directory,saveId + '.json'),'utf8')).toBe(before);
+    const body = '孟老七从怀里取出旧碗，交到陆长生手里。';
+    const {location, present} = initial.state.scene;
+    let attempts = 0;
+    const recovering = setup(messages => {
+      if (++attempts === 1) return body;
+      expect(JSON.parse(messages[1].content).body).toBe(body);
+      return JSON.stringify({options:[], scene:{location, present, elapsedMinutes:2}, facts:[firstFact]});
+    });
+    const once = await recovering.submitAction(saveId,0,request);
+    expect(attempts).toBe(2);
+    expect(once.turns).toHaveLength(2);
+    expect(once.turns[1].body).toBe(body);
+    expect(once.state.facts).toContainEqual({...firstFact,sourceTurn:1});
+    expect(await setup().submitAction(saveId,0,request)).toEqual(once);
+    await expect(setup().submitAction(saveId,0,{...request,input:{kind:'free',text:'已经是另一件事'}})).rejects.toThrow('标识');
+    await expect(setup().submitAction(saveId,1,{id:randomUUID(),input:{kind:'option',optionId:'0:1'}})).rejects.toThrow('失效');
+  });
+
+  it('两个窗口基于同一版本写入时只接受一个不同的行动', async () => {
+    await setup().startGame(saveId,profile);
+    const results = await Promise.allSettled([
+      setup().submitAction(saveId,0,free('帮他')),
+      setup().submitAction(saveId,0,free('离开')),
+    ]);
+    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    expect(results.find(r => r.status === 'rejected')).toMatchObject({reason:{code:'conflict'}});
+    expect((await store.load(saveId))?.revision).toBe(1);
+  });
+
+  it('并发提交同一行动只追加一次，损坏存档与其余存档独立', async () => {
+    await setup().startGame(saveId,profile);
+    const request = free('收起粗陶碗');
+    const [a,b] = await Promise.all([setup().submitAction(saveId,0,request),setup().submitAction(saveId,0,request)]);
+    expect(a).toEqual(b);
+    expect(a.turns).toHaveLength(2);
+    const corrupt = randomUUID();
+    await writeFile(join(directory,corrupt + '.json'),'{"revision":999}');
+    expect(await store.list()).toMatchObject({damaged:1,saves:[{id:saveId}]});
+    await expect(store.load(corrupt)).rejects.toMatchObject({code:'corrupt'});
+  });
+
+  it('每种出身以玩家设定的姓名开篇，自定义出身的流式提示词使用第三人称', async () => {
+    const titles = new Set<string>();
+    for (const origin of ['village','clan','swordsman','servant','custom'] as const) {
+      const id = randomUUID();
+      const character = {...profile,name:'沈霁',origin,background:origin === 'custom' ? '江边修伞的手艺人' : ''};
+      const engine = setup(messages => {
+        expect(messages[0].content).toContain('用自然的第三人称写开篇与续写');
+        expect(JSON.parse(messages[1].content).player.profile.name).toBe(character.name);
+        return frame('沈霁把补了一半的伞放低，避开檐头的雨水。',{
+          title:'檐下故人', scene:{location:'青云镇 · 河埠',elapsedMinutes:0,present:[]},options:[],facts:[],
+        });
+      });
+      const save = await engine.startGame(id,character);
+      titles.add(save.turns[0].title!);
+      const narration = save.turns[0].body.replace(/“[^”]*”/gu, '');
+      expect(narration).toContain(character.name);
+      expect(narration).not.toMatch(/[你您]/u);
+      expect(save.state.player.profile).toEqual(character);
+      expect(await engine.startGame(id,character)).toEqual(save);
+    }
+    expect(titles.size).toBe(5);
+  });
+});

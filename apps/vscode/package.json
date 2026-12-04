@@ -1,0 +1,69 @@
+{
+  "name": "devrealm-vscode",
+  "displayName": "DevRealm · 问道",
+  "publisher": "devrealm",
+  "description": "在 VS Code 侧栏阅读并续写你的修仙故事。",
+  "version": "0.1.0",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "main": "./dist/extension.cjs",
+  "engines": {
+    "vscode": "^1.98.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "activationEvents": [
+    "onView:devrealm.reader",
+    "onCommand:devrealm.open"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": true
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "devrealm.open",
+        "title": "DevRealm: 打开问道"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "devrealm",
+          "title": "问道",
+          "icon": "media/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "devrealm": [
+        {
+          "id": "devrealm.reader",
+          "name": "问道",
+          "type": "webview",
+          "icon": "media/activity.svg"
+        }
+      ]
+    }
+  },
+  "dependencies": {
+    "@devrealm/core": "workspace:*",
+    "@devrealm/ai": "workspace:*",
+    "@devrealm/narrative": "workspace:*",
+    "@devrealm/storage": "workspace:*",
+    "@devrealm/world-xianxia": "workspace:*",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "tailwindcss": "4.1.7",
+    "zod": "3.25.76",
+    "zustand": "5.0.3"
+  }
+}

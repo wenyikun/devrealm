@@ -1,0 +1,32 @@
+{
+  "name": "devrealm",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@10.5.2",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "node apps/vscode/build.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.base.json",
+    "test": "vitest run",
+    "check": "tsc --noEmit -p tsconfig.base.json && vitest run && node apps/vscode/build.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.13.8",
+    "@types/react": "19.1.4",
+    "@types/react-dom": "19.1.5",
+    "@types/vscode": "1.98.0",
+    "@tailwindcss/vite": "4.1.7",
+    "esbuild": "0.25.9",
+    "typescript": "5.9.2",
+    "vite": "6.3.5",
+    "vitest": "3.2.4",
+    "@devrealm/core": "workspace:*",
+    "@devrealm/ai": "workspace:*",
+    "@devrealm/narrative": "workspace:*",
+    "@devrealm/storage": "workspace:*",
+    "@devrealm/world-xianxia": "workspace:*"
+  }
+}

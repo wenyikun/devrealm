@@ -1,0 +1,175 @@
+import type { ExtensionContext } from 'vscode';
+import { join } from 'node:path';
+import { GameEngine, GameError, type GameSave } from '@devrealm/core';
+import { NarrativeGenerator } from '@devrealm/narrative';
+import { JsonSaveStore } from '@devrealm/storage';
+import { xianxia } from '@devrealm/world-xianxia';
+import { generationId, type ClientMessage, type Generation, type Pending, type ReaderGame, type ViewMessage } from '../../protocol';
+import { SettingsStore } from './settings';
+
+const readingKey = 'reader.activeSave.v1';
+
+export class Session {
+  private readonly saves: JsonSaveStore;
+  private readonly settings: SettingsStore;
+  private game?: GameSave;
+  private pending?: Pending & {controller: AbortController};
+  private lastFailure?: Extract<ViewMessage, {type:'failed'|'cancelled'}>;
+  private ready?: Promise<void>;
+  private loading = false;
+  private testingSettings = false;
+
+  constructor(private readonly context: ExtensionContext, private readonly post: (message: ViewMessage) => void) {
+    this.saves = new JsonSaveStore(join(context.globalStorageUri.fsPath, 'phase1', 'saves'));
+    this.settings = new SettingsStore(context);
+  }
+
+  async receive(message: ClientMessage) {
+    try {
+      switch (message.type) {
+        case 'ready': return await this.initialize();
+        case 'saves': return this.post({type:'saves', ...await this.saves.list()});
+        case 'home':
+          if (!this.pending && !this.loading) {
+            this.game = undefined;
+            this.lastFailure = undefined;
+            await this.context.globalState.update(readingKey, undefined);
+          }
+          return;
+        case 'load': return await this.load(message.id);
+        case 'start':
+        case 'act': return await this.generate(message);
+        case 'cancel':
+          if (this.pending?.id === message.id) this.pending.controller.abort();
+          return;
+        case 'settings': return await this.updateSettings(message);
+      }
+    } catch (error) {
+      this.post({type:'failed', message:describe(error)});
+    }
+  }
+
+  dispose() {
+    this.pending?.controller.abort();
+  }
+
+  private async initialize() {
+    let restoreError: string | undefined;
+    this.ready ??= (async () => {
+      const reading = this.context.globalState.get<string>(readingKey);
+      if (!reading) return;
+      try {
+        const save = await this.saves.load(reading);
+        if (save) this.game = save;
+        else throw new GameError('missing','找不到上次阅读的存档。');
+      } catch (error) {
+        restoreError = describe(error);
+        await this.context.globalState.update(readingKey, undefined);
+      }
+    })();
+    await this.ready;
+    const [settings, library] = await Promise.all([this.settings.read(), this.saves.list()]);
+    this.post({
+      type:'init', settings, ...library,
+      game: this.game ? readerView(this.game) : undefined,
+      pending: this.pending ? publicPending(this.pending) : undefined, restoreError,
+    });
+    if (!this.pending && this.lastFailure) this.post(this.lastFailure);
+  }
+
+  private async load(id: string) {
+    if (this.pending || this.loading) return;
+    this.loading = true;
+    this.lastFailure = undefined;
+    try {
+      const save = await this.saves.load(id);
+      if (!save) throw new GameError('missing','找不到这份存档。');
+      await this.show(save);
+    } finally { this.loading = false; }
+  }
+
+  private async generate(request: Generation) {
+    if (this.pending || this.loading) return;
+    const pending = {id:generationId(request), request, draft:'', controller:new AbortController()};
+    this.pending = pending;
+    this.lastFailure = undefined;
+    this.post({type:'started',pending:publicPending(pending)});
+
+    const signal = pending.controller.signal;
+    try {
+      if (request.type === 'act' && this.game?.id !== request.saveId) {
+        throw new GameError('conflict','请先打开要继续的存档。');
+      }
+      const narrator = new NarrativeGenerator(await this.settings.provider());
+      const engine = new GameEngine(xianxia, narrator, this.saves);
+      const stream = {
+        signal,
+        onText: (delta: string) => {
+          pending.draft += delta;
+          this.post({type:'text',id:pending.id,delta});
+        },
+      };
+      const save = request.type === 'start'
+        ? await engine.startGame(request.id, request.profile, stream)
+        : await engine.submitAction(request.saveId, request.revision, request.action, stream);
+      this.pending = undefined;
+      await this.show(save, pending.id);
+    } catch (error) {
+      let canRetry = true;
+      if (error instanceof GameError && error.code === 'conflict' && request.type === 'act') {
+        const latest = await this.saves.load(request.saveId).catch(() => null);
+        if (latest && latest.revision !== request.revision) {
+          canRetry = false;
+          await this.show(latest);
+        }
+      }
+      this.lastFailure = signal.aborted
+        ? {type:'cancelled',id:pending.id,request}
+        : {type:'failed',id:pending.id,request:canRetry ? request : undefined,message:describe(error)};
+      this.pending = undefined;
+      this.post(this.lastFailure);
+    } finally {
+      if (this.pending === pending) this.pending = undefined;
+    }
+  }
+
+  private async show(save: GameSave, completedId?: string) {
+    this.game = save;
+    this.post({type:'game',game:readerView(save),completedId});
+    await Promise.resolve(this.context.globalState.update(readingKey, save.id)).catch(() => undefined);
+  }
+
+  private async updateSettings({operation,settings}: Extract<ClientMessage,{type:'settings'}>) {
+    if (this.testingSettings) return;
+    this.testingSettings = true;
+    try {
+      const message = await this.settings[operation](settings);
+      this.post({type:'settings',settings:await this.settings.read(),operation,message});
+    } catch (error) {
+      this.post({type:'settingsFailed',operation,message:describe(error)});
+    } finally { this.testingSettings = false; }
+  }
+}
+
+function publicPending({id,request,draft}: Pending): Pending {
+  return {id,request,draft};
+}
+
+function readerView(save: GameSave): ReaderGame {
+  const {state, turns} = save;
+  return {
+    id:save.id, revision:save.revision, profile:state.player.profile, realm:state.player.realm, scene:state.scene,
+    visited: [...new Set(turns.map(turn => turn.changes.scene.location))],
+    turns: turns.map(turn => ({
+      number:turn.number, title:turn.title, body:turn.body, action:turn.action?.text,
+      location:turn.changes.scene.location, minute:turn.changes.scene.minute, options:turn.options,
+    })),
+  };
+}
+
+function describe(error: unknown) {
+  if (error instanceof Error && !('code' in error && typeof error.code === 'string' && error.code.startsWith('E'))) {
+    return error.message.slice(0, 260);
+  }
+  return '暂时无法读写游戏，稍后再试。';
+}
