@@ -11,7 +11,22 @@ export const profileSchema = z.object({
   origin: z.enum(['village', 'clan', 'swordsman', 'servant', 'custom']),
   background: z.string().trim().max(240).default(''),
 }).strict().refine(profile => profile.origin !== 'custom' || !!profile.background, '请输入自定义出身');
-export const playerSchema = z.object({profile: profileSchema, realm: z.literal('凡人')}).strict();
+export const REALMS = [
+  '凡人',
+  '炼气一层',
+  '炼气二层',
+  '炼气三层',
+  '炼气四层',
+  '炼气五层',
+  '炼气六层',
+  '炼气七层',
+  '炼气八层',
+  '炼气九层',
+  '炼气大圆满',
+  '筑基初期',
+] as const;
+export const realmSchema = z.enum(REALMS);
+export const playerSchema = z.object({profile: profileSchema, realm: realmSchema}).strict();
 export const sceneSchema = z.object({
   location: short,
   minute: count.max(1440 * 365 * 200),
@@ -39,6 +54,7 @@ export const proposalSchema = z.object({
     present: z.array(name).max(12),
   }).strict(),
   facts: z.array(factProposalSchema).max(8),
+  realm: realmSchema.optional(),
 }).strict();
 export const usageSchema = z.object({
   inputTokens: count.optional(),
@@ -64,7 +80,7 @@ export const turnSchema = z.object({
   title: z.string().min(1).max(48).optional(),
   body: z.string().min(1).max(11000),
   options: z.array(z.object({id: z.string(), text: short}).strict()).max(4),
-  changes: z.object({scene: sceneSchema, facts: z.array(factSchema)}).strict(),
+  changes: z.object({scene: sceneSchema, facts: z.array(factSchema), realm: realmSchema.optional()}).strict(),
   model: modelSchema.optional(),
   committedAt: count,
 }).strict();
@@ -79,6 +95,7 @@ export const saveSchema = z.object({
   updatedAt: count,
 }).strict();
 
+export type Realm = z.infer<typeof realmSchema>;
 export type Profile = z.infer<typeof profileSchema>;
 export type Scene = z.infer<typeof sceneSchema>;
 export type Fact = z.infer<typeof factSchema>;
@@ -88,4 +105,13 @@ export type PlayerAction = z.infer<typeof actionSchema>;
 export type Turn = z.infer<typeof turnSchema>;
 export type GameSave = z.infer<typeof saveSchema>;
 export type Usage = z.infer<typeof usageSchema>;
-export type SaveSummary = { id: string; player: string; location: string; turns: number; updatedAt: number };
+export type SaveSummary = {
+  id: string;
+  player: string;
+  realm: Realm;
+  origin: Profile['origin'];
+  location: string;
+  title?: string;
+  turns: number;
+  updatedAt: number;
+};

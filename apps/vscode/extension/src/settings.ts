@@ -55,7 +55,7 @@ export class SettingsStore {
       return {...initial, provider:'copilot', model:config.model};
     }
     const preset = AI_PRESETS[config.provider];
-    const endpoint = config.provider === 'compatible' ? config.endpoint : preset.endpoint;
+    const endpoint = config.endpoint.trim() || preset.endpoint;
     if (!config.model) throw new Error('请输入模型名称。');
     return {...config, endpoint:chatCompletionsUrl(endpoint)};
   }

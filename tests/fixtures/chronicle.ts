@@ -3,22 +3,23 @@ import { METADATA_MARKER } from '@devrealm/narrative';
 import type { Fact, Narrative } from '@devrealm/core';
 
 export const firstFact = {
-  id:'returned-bowl', statement:'孟老七把父亲留下的粗陶碗交给了主角。', about:['孟老七','粗陶碗'], kind:'observed',
+  id:'returned-bowl', statement:'孟七把半篇《引气诀》抄本交给了主角。', about:['孟七','引气诀'], kind:'observed',
 } satisfies Omit<Fact,'sourceTurn'>;
 
 export function chronicle(messages: Message[]) {
-  const context = JSON.parse(messages[1].content);
-  const {name} = context.player.profile;
-  const turn = context.recent.at(-1).turn + 1;
-  if (turn === 30 && !context.facts.some((fact: Fact) => fact.id === 'returned-bowl')) {
-    throw new Error('The last scene must remember who returned the bowl.');
+  const prompt = messages[1].content;
+  const name = /姓名：([^\n（]+)/u.exec(prompt)?.[1]?.trim() ?? '陆长生';
+  const turns = [...prompt.matchAll(/--- 第 (\d+) 回/gu)].map(match => Number(match[1]));
+  const turn = (turns.at(-1) ?? 0) + 1;
+  if (turn === 30 && !prompt.includes('[returned-bowl]')) {
+    throw new Error('The last scene must remember the first-turn fact.');
   }
-  const scene = turn < 10 ? '青石村 · 陆家旧院' : turn < 25 ? '青云镇 · 西街' : '青石村 · 巷口';
-  return frame(turn === 1 ? '孟老七从怀里摸出粗陶碗，交到' + name + '手上。那是父亲留下的碗。'
-    : turn === 30 ? '孟老七看见' + name + '带着粗陶碗，认得那是当初亲手递过去的那一只。'
-    : name + '在' + scene + '停了一刻。街上的人仍各忙各的。', {
-    scene:{location:scene,elapsedMinutes:turn % 5 === 0 ? 12 : 0,present:turn < 10 || turn >=25 ? ['孟老七'] : []},
-    options:turn % 3 === 0 ? [] : ['在附近看看','暂且往前走'],
+  const scene = turn < 10 ? '青石村 · 陆家旧院' : turn < 25 ? '青云坊市 · 西街' : '青石村 · 村口';
+  return frame(turn === 1 ? '孟七从怀里摸出半篇《引气诀》抄本，交到' + name + '手上。那是散修保命的法门。'
+    : turn === 30 ? '孟七看见' + name + '带着《引气诀》抄本回来，认得正是当初亲手递过去的那一册。'
+    : name + '在' + scene + '停了一刻。灵气微凉，街市往来散修仍各自戒备。', {
+    scene:{location:scene,elapsedMinutes:turn % 5 === 0 ? 12 : 0,present:turn < 10 || turn >=25 ? ['孟七'] : []},
+    options:turn % 3 === 0 ? [] : ['在坊间打探灵石行价','暂且隐忍离去'],
     facts:turn === 1 ? [firstFact] : [],
   });
 }

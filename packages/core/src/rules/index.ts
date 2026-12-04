@@ -1,4 +1,4 @@
-import { narrativeSchema, sceneSchema, type GameSave, type Narrative, type Turn, type WorldState } from '../state';
+import { narrativeSchema, REALMS, sceneSchema, type GameSave, type Narrative, type Realm, type Turn, type WorldState } from '../state';
 
 export class GameError extends Error {
   constructor(readonly code: 'conflict' | 'missing' | 'invalid' | 'corrupt', message: string) {
@@ -35,13 +35,28 @@ export function settle(state: WorldState, raw: Narrative, number: number) {
   });
   if (!checkedScene.success) throw new GameError('invalid', '这段续写的场景时间无效，请重试。');
 
+  let realmChange: Realm | undefined;
+  if (narrative.realm && narrative.realm !== state.player.realm) {
+    const currentRank = REALMS.indexOf(state.player.realm);
+    const nextRank = REALMS.indexOf(narrative.realm);
+    if (number === 0 || nextRank <= currentRank || nextRank > currentRank + 1) {
+      throw new GameError('invalid', '这段续写的境界变化不合理，请重试。');
+    }
+    realmChange = narrative.realm;
+  }
+
   const options = [...new Set(narrative.options)].map((text, index) => ({id: number + ':' + (index + 1), text}));
-  return { narrative, options, changes: { scene: checkedScene.data, facts } };
+  return {
+    narrative,
+    options,
+    changes: { scene: checkedScene.data, facts, ...(realmChange ? { realm: realmChange } : {}) },
+  };
 }
 
 export function assertSaveHistory(save: GameSave) {
   const actionIds = new Set<string>();
   const facts = new Map<string, Turn['changes']['facts'][number]>();
+  let realm: Realm = '凡人';
   let last = save.turns[0];
   for (const [index, turn] of save.turns.entries()) {
     if (turn.number !== index || (index === 0) !== (turn.action === null)
@@ -53,10 +68,15 @@ export function assertSaveHistory(save: GameSave) {
       if (facts.has(fact.id) || fact.sourceTurn !== index) invalidHistory();
       facts.set(fact.id, fact);
     }
+    if (turn.changes.realm) {
+      if (index === 0 || REALMS.indexOf(turn.changes.realm) !== REALMS.indexOf(realm) + 1) invalidHistory();
+      realm = turn.changes.realm;
+    }
     last = turn;
   }
   if (save.revision !== last.number || save.updatedAt !== last.committedAt
     || save.createdAt !== save.turns[0].committedAt
+    || save.state.player.realm !== realm
     || JSON.stringify(save.state.scene) !== JSON.stringify(last.changes.scene)
     || JSON.stringify(save.state.facts) !== JSON.stringify([...facts.values()])) invalidHistory();
 }

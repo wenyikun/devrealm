@@ -53,10 +53,26 @@ export function draft(text: string) {
   set({draft:text, draftFor:get().game?.id, retry:undefined, notice:undefined});
 }
 
+export function dismissNotice() {
+  set({notice:undefined, retry:undefined});
+}
+
 export function continueSave(id: string) {
   if (get().pending || get().loading) return;
   set({loading:true,notice:undefined,retry:undefined});
   send({type:'load',id});
+}
+
+export function deleteSave(id: string) {
+  if (get().pending || get().loading) return;
+  set({loading:true,notice:undefined});
+  send({type:'deleteSave',id});
+}
+
+export function purgeDamagedSaves() {
+  if (get().pending || get().loading) return;
+  set({loading:true,notice:undefined});
+  send({type:'purgeDamaged'});
 }
 
 export function submit(request: Generation) {
@@ -87,7 +103,14 @@ window.addEventListener('message', ({data}: MessageEvent<ViewMessage>) => {
       });
       break;
     }
-    case 'saves': set({saves:data.saves,damaged:data.damaged}); break;
+    case 'saves': {
+      const activeMissing = current.game && !data.saves.some(item => item.id === current.game!.id);
+      set({
+        saves:data.saves, damaged:data.damaged, loading:false,
+        ...(activeMissing ? {game:undefined, retry:undefined} : {}),
+      });
+      break;
+    }
     case 'started': set({pending:data.pending,retry:undefined,notice:undefined}); break;
     case 'text':
       if (current.pending?.id === data.id) set({pending:{...current.pending,draft:current.pending.draft + data.delta}});

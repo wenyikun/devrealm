@@ -57,7 +57,7 @@ export function readTurnMetadata(text: string) {
   const raw = readJsonObject(text);
   if (!isObject(raw)) return {};
 
-  const {body, options, facts, title, scene, ...other} = raw;
+  const {body, options, facts, title, scene, realm, ...other} = raw;
   const normalizedScene = isObject(scene) && typeof scene.elapsedMinutes === 'string'
     && /^\d+$/.test(scene.elapsedMinutes.trim())
     ? {...scene, elapsedMinutes: Number(scene.elapsedMinutes)}
@@ -67,6 +67,7 @@ export function readTurnMetadata(text: string) {
     options: Array.isArray(options) ? options.slice(0, 4) : options ?? [],
     facts: facts ?? [],
     title: typeof title === 'string' ? title.trim() || undefined : title ?? undefined,
+    realm: typeof realm === 'string' ? realm.trim() || undefined : realm ?? undefined,
     scene: normalizedScene,
   });
   return {

@@ -31,6 +31,8 @@ export class Session {
       switch (message.type) {
         case 'ready': return await this.initialize();
         case 'saves': return this.post({type:'saves', ...await this.saves.list()});
+        case 'deleteSave': return await this.deleteSave(message.id);
+        case 'purgeDamaged': return await this.purgeDamaged();
         case 'home':
           if (!this.pending && !this.loading) {
             this.game = undefined;
@@ -96,6 +98,31 @@ export class Session {
       const save = await this.saves.load(id);
       if (!save) throw new GameError('missing','找不到这份存档。');
       await this.show(save);
+    } finally { this.loading = false; }
+  }
+
+  private async deleteSave(id: string) {
+    if (this.pending || this.loading) return;
+    this.loading = true;
+    try {
+      await this.saves.delete(id);
+      if (this.game?.id === id) {
+        this.game = undefined;
+        this.lastFailure = undefined;
+      }
+      if (this.context.globalState.get<string>(readingKey) === id) {
+        await this.context.globalState.update(readingKey, undefined);
+      }
+      this.post({type:'saves', ...await this.saves.list()});
+    } finally { this.loading = false; }
+  }
+
+  private async purgeDamaged() {
+    if (this.pending || this.loading) return;
+    this.loading = true;
+    try {
+      await this.saves.purgeDamaged();
+      this.post({type:'saves', ...await this.saves.list()});
     } finally { this.loading = false; }
   }
 
@@ -171,9 +198,11 @@ function readerView(save: GameSave): ReaderGame {
   return {
     id:save.id, revision:save.revision, profile:state.player.profile, realm:state.player.realm, scene:state.scene,
     visited: [...new Set(turns.map(turn => turn.changes.scene.location))],
+    notes: state.facts.filter(fact => fact.kind === 'observed').slice(-16).reverse().map(fact => fact.statement),
     turns: turns.map(turn => ({
       number:turn.number, title:turn.title, body:turn.body, action:turn.action?.text,
-      location:turn.changes.scene.location, minute:turn.changes.scene.minute, options:turn.options,
+      location:turn.changes.scene.location, minute:turn.changes.scene.minute,
+      present:turn.changes.scene.present, options:turn.options,
     })),
   };
 }

@@ -72,9 +72,12 @@ export class GameEngine {
       number, action: { request: action, text }, title: result.narrative.title, body: result.narrative.body,
       options: result.options, changes: result.changes, model: result.narrative.model, committedAt: now,
     };
+    const nextPlayer = result.changes.realm
+      ? { ...save.state.player, realm: result.changes.realm }
+      : save.state.player;
     const candidate: GameSave = {
       ...save, revision: number, updatedAt: now, turns: [...save.turns, turn],
-      state: { ...save.state, scene: result.changes.scene, facts: [...save.state.facts, ...result.changes.facts] },
+      state: { ...save.state, player: nextPlayer, scene: result.changes.scene, facts: [...save.state.facts, ...result.changes.facts] },
     };
     options?.signal?.throwIfAborted();
     return this.saves.commit(id, expectedRevision, candidate);

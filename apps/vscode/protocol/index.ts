@@ -2,10 +2,10 @@ import { z } from 'zod';
 import { actionSchema, profileSchema, uuid, type Profile, type SaveSummary, type Scene } from '@devrealm/core';
 
 export const AI_PRESETS = {
-  copilot: {label: 'GitHub Copilot', endpoint: '', model: ''},
-  deepseek: {label: 'DeepSeek', endpoint: 'https://api.deepseek.com', model: 'deepseek-chat'},
-  openai: {label: 'OpenAI', endpoint: 'https://api.openai.com/v1', model: 'gpt-4.1-mini'},
-  compatible: {label: 'OpenAI 兼容接口', endpoint: '', model: ''},
+  copilot: {label: 'GitHub Copilot', endpoint: '', model: '', models: [] as readonly string[]},
+  deepseek: {label: 'DeepSeek', endpoint: 'https://api.deepseek.com', model: 'deepseek-chat', models: ['deepseek-chat', 'deepseek-reasoner'] as readonly string[]},
+  openai: {label: 'OpenAI', endpoint: 'https://api.openai.com/v1', model: 'gpt-4.1-mini', models: ['gpt-4.1-mini', 'gpt-4.1', 'gpt-4o'] as readonly string[]},
+  compatible: {label: 'OpenAI 兼容接口', endpoint: '', model: '', models: [] as readonly string[]},
 } as const;
 export const settingFields = z.object({
   provider: z.enum(['unset', 'copilot', 'deepseek', 'openai', 'compatible']),
@@ -22,6 +22,8 @@ export const actRequest = z.object({
 export const clientSchema = z.discriminatedUnion('type', [
   z.object({type: z.literal('ready')}).strict(),
   z.object({type: z.literal('saves')}).strict(),
+  z.object({type: z.literal('deleteSave'), id: uuid}).strict(),
+  z.object({type: z.literal('purgeDamaged')}).strict(),
   z.object({type: z.literal('home')}).strict(),
   startRequest,
   z.object({type: z.literal('load'), id: uuid}).strict(),
@@ -38,12 +40,12 @@ export type CopilotModel = {id: string; name: string};
 export type Generation = z.infer<typeof startRequest> | z.infer<typeof actRequest>;
 export type ReaderTurn = {
   number: number; title?: string; body: string;
-  action?: string; location: string; minute: number;
+  action?: string; location: string; minute: number; present: string[];
   options: {id: string; text: string}[];
 };
 export type ReaderGame = {
   id: string; revision: number; profile: Profile; realm: string; scene: Scene;
-  turns: ReaderTurn[]; visited: string[];
+  turns: ReaderTurn[]; visited: string[]; notes: string[];
 };
 export type Pending = {id: string; request: Generation; draft: string};
 export type ViewMessage =

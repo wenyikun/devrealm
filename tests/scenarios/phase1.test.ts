@@ -38,7 +38,7 @@ describe('阶段 1 叙事与存档', () => {
       const options = save.turns.at(-1)!.options;
       const request: PlayerAction = number % 2 === 0 && options.length && number < 30
         ? {id:randomUUID(),input:{kind:'option',optionId:options[0].id}}
-        : free(number === 30 ? '带着粗陶碗去见孟老七' : '顺着自己的计划观察路口');
+        : free(number === 30 ? '带着引气诀抄本去见孟七' : '顺着自己的计划观察路口');
       let streamed = '';
       const old = save;
       save = await engine.submitAction(saveId,save.revision,request,{onText:delta => {streamed += delta;}});
@@ -52,7 +52,7 @@ describe('阶段 1 叙事与存档', () => {
       if (number === 12) expect(await engine.submitAction(saveId,old.revision,request)).toEqual(save);
     }
     expect(save.turns).toHaveLength(31);
-    expect(save.turns[30].body).toContain('孟老七看见陆长生带着粗陶碗');
+    expect(save.turns[30].body).toContain('孟七看见陆长生带着《引气诀》抄本');
     expect(save.state.facts.filter(fact => fact.id === 'returned-bowl')).toHaveLength(1);
     expect(save.state.facts.find(fact => fact.id === 'returned-bowl')?.sourceTurn).toBe(1);
     expect(await setup().loadGame(saveId)).toEqual(save);
@@ -68,10 +68,14 @@ describe('阶段 1 叙事与存档', () => {
       signal:controller.signal,onText:() => controller.abort(),
     })).rejects.toMatchObject({name:'AbortError'});
     await expect(setup(() => '模型连接中途停了').submitAction(saveId,0,request)).rejects.toThrow('完整');
-    await expect(setup(() => frame('断剑上写着王字。',{
+    await expect(setup(() => frame('柴房里根本没有断剑。',{
       scene:{location:initial.state.scene.location,elapsedMinutes:0,present:[]}, options:[],
-      facts:[{id:'sword-inscription',statement:'断剑的剑柄刻着王字。',about:['断剑'],kind:'observed'}],
+      facts:[{id:'fallen-sword-jade',statement:'柴房里只掉下一块普通石头。',about:['断剑'],kind:'observed'}],
     })).submitAction(saveId,0,request)).rejects.toThrow('冲突');
+    await expect(setup(() => frame('陆长生一夜直接筑基。',{
+      scene:{location:initial.state.scene.location,elapsedMinutes:60,present:[]}, options:[],
+      facts:[], realm:'筑基初期',
+    })).submitAction(saveId,0,request)).rejects.toThrow('境界');
     expect(await readFile(join(directory,saveId + '.json'),'utf8')).toBe(before);
     const body = '孟老七从怀里取出旧碗，交到陆长生手里。';
     const {location, present} = initial.state.scene;
@@ -121,9 +125,9 @@ describe('阶段 1 叙事与存档', () => {
       const character = {...profile,name:'沈霁',origin,background:origin === 'custom' ? '江边修伞的手艺人' : ''};
       const engine = setup(messages => {
         expect(messages[0].content).toContain('用自然的第三人称写开篇与续写');
-        expect(JSON.parse(messages[1].content).player.profile.name).toBe(character.name);
+        expect(messages[1].content).toContain('姓名：' + character.name);
         return frame('沈霁把补了一半的伞放低，避开檐头的雨水。',{
-          title:'檐下故人', scene:{location:'青云镇 · 河埠',elapsedMinutes:0,present:[]},options:[],facts:[],
+          title:'檐下故人', scene:{location:'青云坊市 · 河埠',elapsedMinutes:0,present:[]},options:[],facts:[],
         });
       });
       const save = await engine.startGame(id,character);
@@ -135,5 +139,19 @@ describe('阶段 1 叙事与存档', () => {
       expect(await engine.startGame(id,character)).toEqual(save);
     }
     expect(titles.size).toBe(5);
+  });
+
+  it('允许按步突破境界并在重开后正确校验恢复', async () => {
+    await setup().startGame(saveId, profile);
+    const engine = setup(() => frame('陆长生按《引气诀》吐纳一夜，终于引得一缕微弱灵气入脉。', {
+      scene: {location: '青石村 · 陆家旧院', elapsedMinutes: 360, present: []},
+      options: ['稳固初成的一丝灵气'],
+      facts: [{id: 'entered-qi-1', statement: '主角借玉片灵气与《引气诀》踏入炼气一层。', about: ['主角', '引气诀'], kind: 'observed'}],
+      realm: '炼气一层',
+    }));
+    const saved = await engine.submitAction(saveId, 0, free('盘膝依照《引气诀》吐纳引气'));
+    expect(saved.state.player.realm).toBe('炼气一层');
+    expect(saved.turns[1].changes.realm).toBe('炼气一层');
+    expect((await setup().loadGame(saveId))?.state.player.realm).toBe('炼气一层');
   });
 });

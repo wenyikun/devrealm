@@ -71,12 +71,24 @@ it('侧栏可选择和测试 Copilot、续写、取消重试并在重启后继�
     expect(narration).not.toMatch(/[你您]/u);
     await send({type:'home'});
     await send({type:'saves'});
-    expect(view.at(-1)).toMatchObject({type:'saves',saves:[{id,turns:1}]});
+    expect(view.at(-1)).toMatchObject({type:'saves',saves:[{id,turns:1,realm:'凡人',origin:'village'}]});
     await send({type:'load',id});
     session.dispose();
     session = new Session(context,message => view.push(message),copilot);
     await send({type:'ready'});
-    expect(view.at(-1)).toMatchObject({type:'init',settings:{provider:'copilot',model:model.id},game:{id,revision:1}});
+    expect(view.at(-1)).toMatchObject({
+      type:'init',
+      settings:{provider:'copilot',model:model.id},
+      game:{id,revision:1,turns:[expect.objectContaining({present:['孟七']}),expect.objectContaining({present:['孟老七']})]},
+    });
+    const initView = view.at(-1);
+    if (initView?.type === 'init') expect(initView.game?.notes.length).toBeGreaterThan(0);
+    await send({type:'deleteSave',id});
+    expect(view.at(-1)).toMatchObject({type:'saves',saves:[]});
+    session.dispose();
+    session = new Session(context,message => view.push(message),copilot);
+    await send({type:'ready'});
+    expect(view.at(-1)).toMatchObject({type:'init',game:undefined,saves:[]});
   } finally {
     session.dispose();
     await rm(path,{recursive:true,force:true});

@@ -34,10 +34,19 @@ export class JsonSaveStore {
       if (!uuid.safeParse(id).success) continue;
       try {
         const save = await this.load(id);
-        if (save) saves.push({
-          id, player: save.state.player.profile.name, location: save.state.scene.location,
-          turns: save.revision, updatedAt: save.updatedAt,
-        });
+        if (save) {
+          const latestTitle = [...save.turns].reverse().find(turn => turn.title)?.title;
+          saves.push({
+            id,
+            player: save.state.player.profile.name,
+            realm: save.state.player.realm,
+            origin: save.state.player.profile.origin,
+            location: save.state.scene.location,
+            title: latestTitle,
+            turns: save.revision,
+            updatedAt: save.updatedAt,
+          });
+        }
       } catch (error) {
         if (!(error instanceof GameError) || error.code !== 'corrupt') throw error;
         damaged++;
@@ -77,12 +86,43 @@ export class JsonSaveStore {
       if (current.revision !== expectedRevision) throw new GameError('conflict', '存档已有新进展，请重新确认行动。');
       if (candidate.id !== id || candidate.revision !== expectedRevision + 1
         || candidate.worldId !== current.worldId
-        || JSON.stringify(candidate.state.player) !== JSON.stringify(current.state.player)
+        || JSON.stringify(candidate.state.player.profile) !== JSON.stringify(current.state.player.profile)
         || JSON.stringify(candidate.turns.slice(0, -1)) !== JSON.stringify(current.turns)) {
         throw new GameError('invalid', '存档更新与当前回合不一致。');
       }
       return this.write(candidate);
     });
+  }
+
+  async delete(id: string) {
+    uuid.parse(id);
+    return this.withLock(id, async () => {
+      try {
+        await unlink(this.path(id));
+        return true;
+      } catch (error) {
+        if (hasCode(error, 'ENOENT')) return false;
+        throw error;
+      }
+    });
+  }
+
+  async purgeDamaged() {
+    await mkdir(this.directory, {recursive: true, mode: 0o700});
+    const files = await readdir(this.directory, {withFileTypes: true});
+    let removed = 0;
+    for (const entry of files) {
+      if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+      const id = entry.name.slice(0, -5);
+      if (!uuid.safeParse(id).success) continue;
+      try {
+        await this.load(id);
+      } catch (error) {
+        if (!(error instanceof GameError) || error.code !== 'corrupt') throw error;
+        if (await this.delete(id)) removed++;
+      }
+    }
+    return removed;
   }
 
   private path(id: string) {
