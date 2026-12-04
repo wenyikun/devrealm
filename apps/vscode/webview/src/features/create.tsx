@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { profileSchema, type Profile } from '@devrealm/core';
 import { navigate, send, submit, useReader } from '../store';
 import { Notices, PageHeader, Paragraphs } from './common';
+import { Icon } from './icons';
 
 const origins = [
   ['village','山村少年','夜半剑光坠院，初触仙缘'],
@@ -65,7 +66,9 @@ export function Create() {
           <Notices tone="error" text={error || notice?.message}/>
           {pending
             ? <div className="progress" role="status"><span className="pulse"/> 正在写下开篇… <button type="button" className="quiet" onClick={() => send({type:'cancel',id:pending.id})}>取消</button></div>
-            : <button className="primary form-submit">{retry?.type === 'start' ? '再试一次' : '踏入此世'} <span aria-hidden="true">›</span></button>}
+            : <button className="primary form-submit">
+              {retry?.type === 'start' ? '再试一次' : '踏入此世'} <Icon name="next" />
+            </button>}
         </form>
         {pending?.draft && <div className="prose opening-draft">
           <Paragraphs body={pending.draft} streaming />

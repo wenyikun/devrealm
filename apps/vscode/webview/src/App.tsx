@@ -10,7 +10,7 @@ export function App() {
 
   useEffect(() => { send({type:'ready'}); },[]);
 
-  if (!ready || !settings) return <div className="boot" role="status">{notice?.message || '正在打开问道…'}</div>;
+  if (!ready || !settings) return <div className="boot" role="status">{notice?.message || '正在打开摸鱼仙途…'}</div>;
   switch (page) {
     case 'create': return <Create />;
     case 'reader': return game ? <Reader game={game} /> : <Home />;

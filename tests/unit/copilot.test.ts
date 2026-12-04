@@ -49,7 +49,7 @@ it('没有可用模型时提示登录，已选模型消失时提示重新选择'
 });
 
 it.each([
-  [new TestLanguageModelError('NoPermissions'),'允许问道使用所选模型'],
+  [new TestLanguageModelError('NoPermissions'),'允许摸鱼仙途使用所选模型'],
   [new TestLanguageModelError('Blocked'),'配额或组织权限'],
   [new TestLanguageModelError('Unknown',{cause:new Error('off_topic')}),'拒绝了这次剧情请求'],
 ])('说明 Copilot 的权限、配额或服务限制', async (error,message) => {

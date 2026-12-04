@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest';
 import type { ExtensionContext } from 'vscode';
 import { Copilot } from '../../apps/vscode/extension/src/copilot';
 import { Session } from '../../apps/vscode/extension/src/session';
+import { SettingsStore } from '../../apps/vscode/extension/src/settings';
 import type { ClientMessage, ViewMessage } from '../../apps/vscode/protocol';
 import { copilotApi } from '../fixtures/copilot-api';
 import { frame } from '../fixtures/chronicle';
@@ -43,8 +44,8 @@ it('侧栏可选择和测试 Copilot、续写、取消重试并在重启后继�
   try {
     await send({type:'ready'});
     expect(view.at(-1)).toMatchObject({type:'init',settings:{provider:'unset'}});
-    await send({type:'copilotModels'});
-    expect(view.at(-1)).toEqual({type:'copilotModels',models:[{id:model.id,name:model.name}]});
+    await send({type:'models',provider:'copilot'});
+    expect(view.at(-1)).toEqual({type:'models',provider:'copilot',models:[{id:model.id,name:model.name}]});
     const settings = {provider:'copilot',endpoint:'',model:model.id,key:'',usage:false} as const;
     await send({type:'settings',operation:'save',settings});
     expect(view.at(-1)).toMatchObject({type:'settings',settings:{provider:'copilot',model:model.id,hasKey:false}});
@@ -92,5 +93,70 @@ it('侧栏可选择和测试 Copilot、续写、取消重试并在重启后继�
   } finally {
     session.dispose();
     await rm(path,{recursive:true,force:true});
+  }
+});
+
+it('使用在线目录的新模型，刷新失败后仍能在重启时续用', async () => {
+  const persisted = new Map();
+  const keys = new Map();
+  const context = {
+    globalState:{get:(key:string) => persisted.get(key),update:async (key:string,value:unknown) => {persisted.set(key,value);}},
+    secrets:{get:async (key:string) => keys.get(key),store:async (key:string,value:string) => {keys.set(key,value);}},
+  } as unknown as ExtensionContext;
+  const copilot = new Copilot(copilotApi([]).api);
+  const model = {
+    id:'deepseek-next', name:'DeepSeek Next', api:'openai-completions', type:'chat',
+    reasoning:false, input:['text'], cost:{input:0,output:0,cacheRead:0,cacheWrite:0},
+    contextWindow:128000, maxTokens:4096, baseUrl:'https://unused.example', headers:{authorization:'ignored'},
+  };
+  const transport = vi.spyOn(globalThis, 'fetch');
+  try {
+    transport.mockRejectedValueOnce(new Error('offline'));
+    const store = new SettingsStore(context, copilot);
+    expect(await store.listModels('deepseek', false)).toEqual({
+      models:expect.arrayContaining([expect.objectContaining({id:'deepseek-v4-pro'})]),
+    });
+    expect(transport).not.toHaveBeenCalled();
+
+    expect(await store.listModels('deepseek')).toMatchObject({
+      models:expect.arrayContaining([expect.objectContaining({id:'deepseek-v4-pro'})]),
+      error:'目录刷新失败，显示内置模型。',
+    });
+
+    transport.mockResolvedValueOnce(Response.json({models:[model, {...model, id:'image-model', type:'image'}]}));
+    expect(await store.listModels('deepseek')).toEqual({models:[{id:model.id,name:model.name}]});
+    const [input, options] = transport.mock.calls.at(-1)!;
+    const catalogRequest = new Request(input, options);
+    expect(catalogRequest.url).toBe('https://pi.dev/api/models/providers/deepseek?types=chat');
+    expect(catalogRequest.headers.has('authorization')).toBe(false);
+    const settings = {provider:'deepseek',endpoint:'',model:model.id,key:'test-key',usage:false} as const;
+    await store.save(settings);
+    await store.save({provider:'compatible',endpoint:'https://proxy.example/v1',model:'custom-m',key:'proxy-key',usage:true});
+    const afterSwitch = await store.read();
+    expect(afterSwitch.profiles?.deepseek).toMatchObject({model:model.id, hasKey:true});
+    expect(afterSwitch.profiles?.compatible).toMatchObject({
+      endpoint:'https://proxy.example/v1/chat/completions', model:'custom-m', hasKey:true, usage:true,
+    });
+    await store.save({...settings, key:''});
+
+    const restarted = new SettingsStore(context, copilot);
+    transport.mockRejectedValueOnce(new Error('offline'));
+    expect(await restarted.listModels('deepseek')).toEqual({
+      models:[{id:model.id,name:model.name}], error:'目录刷新失败，显示上次同步的模型。',
+    });
+    const chunk = {choices:[{index:0,delta:{content:'OK'},finish_reason:'stop'}]};
+    transport.mockResolvedValueOnce(new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
+      headers:{'content-type':'text/event-stream'},
+    }));
+    const onText = vi.fn();
+    await (await restarted.provider()).complete({messages:[{role:'user',content:'继续故事'}],onText});
+    const [providerInput, providerOptions] = transport.mock.calls.at(-1)!;
+    const providerRequest = new Request(providerInput, providerOptions);
+    expect(providerRequest.url).toBe('https://api.deepseek.com/chat/completions');
+    expect(providerRequest.headers.get('authorization')).toBe('Bearer test-key');
+    expect(await providerRequest.json()).toMatchObject({model:model.id});
+    expect(onText).toHaveBeenCalledWith('OK');
+  } finally {
+    transport.mockRestore();
   }
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { chatCompletionsUrl, OpenAICompatibleProvider } from '@devrealm/ai';
+import { chatCompletionsUrl, OpenAICompatibleProvider, piProvider } from '@devrealm/ai';
 
 function event(data: unknown) {return 'data: ' + JSON.stringify(data) + '\r\n\r\n';}
 function streamed(contents: string) {
@@ -41,4 +41,27 @@ describe('OpenAI 兼容流', () => {
     expect(chatCompletionsUrl('https://example.com/chat/completions')).toBe('https://example.com/chat/completions');
     expect(() => chatCompletionsUrl('http://example.com')).toThrow();
   });
+});
+
+it('pi-ai 使用目录中的模型续写，转发正文与实际 Token 用量', async () => {
+  const transport = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => streamed(
+    event({model:'deepseek-v4-pro',choices:[{index:0,delta:{reasoning_content:'推理',content:'雨落青石'}}]})
+    + event({choices:[{index:0,delta:{content:'。'},finish_reason:'stop'}]})
+    + event({usage:{prompt_tokens:20,completion_tokens:10,prompt_cache_hit_tokens:8},choices:[]})
+    + 'data: [DONE]\r\n\r\n'));
+  try {
+    const provider = piProvider('deepseek', 'deepseek-v4-pro', 'test-key', true);
+    expect(provider).toBeDefined();
+    const onText = vi.fn();
+    const result = await provider!.complete({messages:[{role:'user',content:'继续故事'}],onText});
+    const [input, options] = transport.mock.calls[0];
+    const request = new Request(input, options);
+    expect(request.url).toBe('https://api.deepseek.com/chat/completions');
+    expect(request.headers.get('authorization')).toBe('Bearer test-key');
+    expect(await request.json()).toMatchObject({model:'deepseek-v4-pro',stream:true});
+    expect(onText.mock.calls.flat().join('')).toBe('雨落青石。');
+    expect(result).toEqual({model:'deepseek-v4-pro',usage:{inputTokens:20,outputTokens:10,totalTokens:30}});
+  } finally {
+    transport.mockRestore();
+  }
 });

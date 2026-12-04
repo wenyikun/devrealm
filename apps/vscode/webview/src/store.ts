@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { SaveSummary } from '@devrealm/core';
-import type { ClientMessage, CopilotModel, Generation, Pending, PublicSettings, ReaderGame, ViewMessage } from '../../protocol';
+import type { ClientMessage, Generation, ModelProvider, Pending, PublicSettings, ReaderGame, ViewMessage } from '../../protocol';
 import { generationId } from '../../protocol';
 
 type Page = 'home'|'create'|'reader'|'world'|'saves'|'settings';
@@ -15,12 +15,12 @@ type State = {
   page: Page; settingsBack: Page; game?: ReaderGame; settings?: PublicSettings;
   saves: SaveSummary[]; damaged: number; ready: boolean; loading: boolean;
   draft: string; draftFor?: string; pending?: Pending; retry?: Generation; notice?: Notice;
-  settingStatus?: {operation:'test'|'save'|'models'; message:string; error:boolean};
-  copilotModels: CopilotModel[];
+  settingStatus?: {operation:'test'|'save'; message:string; error:boolean};
+  modelLists: Partial<Record<ModelProvider, Extract<ViewMessage,{type:'models'}>>>;
 };
 export const useReader = create<State>(() => ({
   page: previous.page ?? 'home', settingsBack:previous.settingsBack ?? 'home',
-  saves: [], damaged: 0, ready: false, loading: false, copilotModels:[],
+  saves: [], damaged: 0, ready: false, loading: false, modelLists:{},
   draft: previous.draft ?? '', draftFor:previous.draftFor, retry:previous.request,
 }));
 
@@ -130,8 +130,8 @@ window.addEventListener('message', ({data}: MessageEvent<ViewMessage>) => {
     case 'cancelled':
       set({pending:undefined, loading:false, retry:data.request, notice:{kind:'cancelled',message:'续写已取消'}});
       break;
-    case 'copilotModels':
-      set({copilotModels:data.models, settingStatus:{operation:'models',message:data.error ?? '',error:!!data.error}});
+    case 'models':
+      set({modelLists:{...current.modelLists,[data.provider]:data}});
       break;
     case 'settings':
       set({settings:data.settings, settingStatus:{operation:data.operation,message:data.message,error:false}});

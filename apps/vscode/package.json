@@ -1,8 +1,9 @@
 {
   "name": "devrealm-vscode",
-  "displayName": "DevRealm · 问道",
+  "displayName": "摸鱼仙途",
   "publisher": "devrealm",
-  "description": "在 VS Code 侧栏阅读并续写你的修仙故事。",
+  "description": "在 VS Code 侧栏游玩开放式修仙剧本《问道》。",
+  "icon": "media/icon.png",
   "version": "0.1.0",
   "license": "UNLICENSED",
   "private": true,
@@ -31,14 +32,15 @@
     "commands": [
       {
         "command": "devrealm.open",
-        "title": "DevRealm: 打开问道"
+        "category": "摸鱼仙途",
+        "title": "打开"
       }
     ],
     "viewsContainers": {
       "activitybar": [
         {
           "id": "devrealm",
-          "title": "问道",
+          "title": "摸鱼仙途",
           "icon": "media/activity.svg"
         }
       ]
@@ -47,7 +49,7 @@
       "devrealm": [
         {
           "id": "devrealm.reader",
-          "name": "问道",
+          "name": "摸鱼仙途",
           "type": "webview",
           "icon": "media/activity.svg"
         }

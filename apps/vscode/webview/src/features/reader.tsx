@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 're
 import type { ReaderGame, ReaderTurn } from '../../../protocol';
 import { dismissNotice, draft, navigate, openSettings, send, submit, useReader } from '../store';
 import { PageHeader, Paragraphs, sceneTime } from './common';
+import { Icon } from './icons';
 
 export function Reader({game}: {game:ReaderGame}) {
   const {draft:text, pending, retry, notice, settings} = useReader();
@@ -63,11 +64,11 @@ export function Reader({game}: {game:ReaderGame}) {
           {previousTurn ? <>
             <TurnText turn={previousTurn} />
             <nav className="history-pager" aria-label="往事翻页">
-              <button type="button" className="quiet" disabled={prevNumber === null}
-                onClick={() => prevNumber !== null && setHistory(prevNumber)}>‹ 上一回</button>
+              <button type="button" className="quiet with-icon" disabled={prevNumber === null}
+                onClick={() => prevNumber !== null && setHistory(prevNumber)}><Icon name="back" />上一回</button>
               {nextNumber !== null
-                ? <button type="button" className="quiet" onClick={() => setHistory(nextNumber)}>下一回 ›</button>
-                : <button type="button" className="quiet" onClick={() => setHistory(null)}>回到当前 ›</button>}
+                ? <button type="button" className="quiet with-icon" onClick={() => setHistory(nextNumber)}>下一回<Icon name="next" /></button>
+                : <button type="button" className="quiet with-icon" onClick={() => setHistory(null)}>回到当前<Icon name="next" /></button>}
             </nav>
           </> : <ul className="history-list" aria-label="先前回合">
             {game.turns.slice(0,-1).reverse().map(turn => <li key={turn.number}>
@@ -77,7 +78,7 @@ export function Reader({game}: {game:ReaderGame}) {
                   <strong>{turn.title || turn.action || turn.location}</strong>
                   <small>{turn.location} · {sceneTime(turn.minute)}</small>
                 </span>
-                <span className="history-arrow" aria-hidden="true">›</span>
+                <Icon name="next" className="history-arrow" />
               </button>
             </li>)}
           </ul>}
@@ -89,7 +90,9 @@ export function Reader({game}: {game:ReaderGame}) {
   return <>
     <header className="reader-head">
       <div className="reader-title">
-        <button type="button" className="back" disabled={!!pending} onClick={() => navigate('home')} aria-label="返回大厅">‹</button>
+        <button type="button" className="back" disabled={!!pending} onClick={() => navigate('home')} aria-label="返回大厅">
+          <Icon name="back" />
+        </button>
         <div>
           <strong>问道</strong>
           <small>{current.number === 0 ? '开篇' : `第 ${current.number} 回`}</small>
@@ -100,8 +103,8 @@ export function Reader({game}: {game:ReaderGame}) {
           rememberPosition();
           setHistory('list');
         }}>往事</button>}
-        <button type="button" className="realm" disabled={!!pending} onClick={() => navigate('world')} aria-label="打开角色与世界面板">
-          {game.realm} <span aria-hidden="true">›</span>
+        <button type="button" className="realm with-icon" disabled={!!pending} onClick={() => navigate('world')} aria-label="打开角色与世界面板">
+          {game.realm}<Icon name="next" />
         </button>
       </div>
     </header>
@@ -130,7 +133,7 @@ export function Reader({game}: {game:ReaderGame}) {
                   event.currentTarget.form?.requestSubmit();
                 }
               }} />
-            <button type="submit" aria-label="提交自由行动" title="发送" disabled={!text.trim()}>↑</button>
+            <button type="submit" aria-label="提交自由行动" title="发送" disabled={!text.trim()}><Icon name="send" /></button>
           </form>
         </section>}
       </div>
@@ -161,7 +164,9 @@ function ReaderStatusBar({kind, message, onAction, onDismiss}: {
         {onAction && <button className={kind === 'pending' ? 'quiet' : 'reader-status-btn'} type="button" onClick={onAction}>
           {kind === 'pending' ? '取消' : '重试'}
         </button>}
-        {onDismiss && <button className="quiet reader-status-close" type="button" aria-label="关闭提示" onClick={onDismiss}>×</button>}
+        {onDismiss && <button className="quiet reader-status-close" type="button" aria-label="关闭提示" onClick={onDismiss}>
+          <Icon name="close" />
+        </button>}
       </div>
     </div>
   </footer>;
@@ -185,7 +190,9 @@ export function World({game}: {game:ReaderGame}) {
   const chapters = game.turns.filter(turn => turn.title);
   return <>
     <PageHeader title="角色与见闻" back={() => navigate('reader')}
-      action={<button type="button" className="quiet" onClick={() => openSettings()}>AI 设置</button>} />
+      action={<button type="button" className="quiet with-icon" onClick={() => openSettings()}>
+        <Icon name="settings" />AI 设置
+      </button>} />
     <main className="page-scroll page-padding">
       <div className="page-container">
         <h1>{game.profile.name}</h1>

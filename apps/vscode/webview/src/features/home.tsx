@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { continueSave, deleteSave, enter, navigate, openSettings, purgeDamagedSaves, useReader } from '../store';
 import { formatSaveTime, Notices, PageHeader } from './common';
+import { Icon } from './icons';
 
 export function Home() {
   const {saves,loading,notice} = useReader();
@@ -10,23 +11,26 @@ export function Home() {
     <div className="hero">
       <div className="hero-shade" />
       <div className="hero-content">
-        <div className="wordmark">DevRealm</div>
+        <div className="hero-mark" aria-hidden="true" />
         <h1>问道</h1>
         <p>天地浩瀚，万般因果，皆由此始。</p>
       </div>
     </div>
     <div className="home-actions">
       {recent && <button type="button" className="primary" disabled={loading} onClick={() => continueSave(recent.id)}>
-        <span>{loading ? '正在打开…' : '继续旅程'}</span><span aria-hidden="true">›</span>
+        <span>{loading ? '正在打开…' : '继续旅程'}</span><Icon name="next" />
       </button>}
       <button type="button" className={recent ? 'secondary' : 'primary'} disabled={loading} onClick={enter}>
-        <span>开启新的人生</span><span aria-hidden="true">›</span>
+        <span>开启新的人生</span><Icon name="next" />
       </button>
       {recent && <p className="recent">{recent.player} <span aria-hidden="true">·</span> {recent.realm} <span aria-hidden="true">·</span> {recent.location}</p>}
       <div className="home-links">
-        <button type="button" className="quiet" disabled={loading} onClick={() => navigate('saves')}>存档管理</button>
-        <span aria-hidden="true">·</span>
-        <button type="button" className="quiet" disabled={loading} onClick={() => openSettings()}>AI 设置</button>
+        <button type="button" className="quiet with-icon" disabled={loading} onClick={() => navigate('saves')}>
+          <Icon name="archive" />存档管理
+        </button>
+        <button type="button" className="quiet with-icon" disabled={loading} onClick={() => openSettings()}>
+          <Icon name="settings" />AI 设置
+        </button>
       </div>
       <Notices tone="error" text={notice?.message} />
     </div>
@@ -64,8 +68,8 @@ export function Saves() {
                     deleteSave(save.id);
                   }}>删除</button>
                   <button type="button" className="quiet" disabled={loading} onClick={() => setConfirming(null)}>取消</button>
-                </> : <button type="button" className="quiet" aria-label={`删除 ${save.player} 的存档`} disabled={loading}
-                  onClick={() => setConfirming(save.id)}>×</button>}
+                </> : <button type="button" className="quiet save-delete" aria-label={`删除 ${save.player} 的存档`} disabled={loading}
+                  onClick={() => setConfirming(save.id)}><Icon name="trash" /></button>}
               </div>
             </div>;
           })}

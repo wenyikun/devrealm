@@ -42,6 +42,6 @@ function html(webview: vscode.Webview, dist: vscode.Uri) {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource}; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
     <link rel="stylesheet" href="${resource('reader.css')}">
-    <title>问道</title></head><body><div id="root"></div>
+    <title>摸鱼仙途</title></head><body><div id="root"></div>
     <script type="module" nonce="${nonce}" src="${resource('reader.js')}"></script></body></html>`;
 }

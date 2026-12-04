@@ -5,6 +5,7 @@
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
+    "@earendil-works/pi-ai": "0.87.1",
     "zod": "3.25.76"
   }
 }

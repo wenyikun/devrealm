@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Icon } from './icons';
 
 export function formatSaveTime(timestamp: number) {
   const date = new Date(timestamp);
@@ -15,7 +16,7 @@ export function formatSaveTime(timestamp: number) {
 
 export function PageHeader({title, back, action}: {title:string; back:()=>void; action?: ReactNode}) {
   return <header className="subhead">
-    <button type="button" className="back" onClick={back} aria-label="返回"><span aria-hidden="true">‹</span></button>
+    <button type="button" className="back" onClick={back} aria-label="返回"><Icon name="back" /></button>
     <span className="subhead-title">{title}</span>
     {action && <div className="subhead-action">{action}</div>}
   </header>;

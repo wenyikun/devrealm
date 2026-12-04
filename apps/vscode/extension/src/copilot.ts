@@ -1,13 +1,13 @@
 import type * as vscode from 'vscode';
 import type { CompletionRequest, Provider } from '@devrealm/ai';
-import type { CopilotModel } from '../../protocol';
+import type { ModelOption } from '../../protocol';
 
 export type CopilotApi = Pick<typeof vscode, 'lm'|'LanguageModelChatMessage'|'LanguageModelError'|'CancellationTokenSource'>;
 
 export class Copilot {
   constructor(private readonly api: CopilotApi) {}
 
-  async list(): Promise<CopilotModel[]> {
+  async list(): Promise<ModelOption[]> {
     const models = await this.select();
     if (!models.length) throw new Error('未找到 GitHub Copilot 模型。请在 VS Code 中启用 GitHub Copilot 并登录。');
     return models.map(({id,name}) => ({id,name}));
@@ -45,7 +45,7 @@ export class Copilot {
       // Keep the narration instructions and turn data together in a user message.
       const prompt = request.messages.map(message => message.content).join('\n\n');
       const response = await model.sendRequest([this.api.LanguageModelChatMessage.User(prompt)],{
-        justification:'生成《问道》的互动小说开篇和续写。',
+        justification:'为《问道》生成开篇和续写。',
       },cancellation.token);
       let hasText = false;
       for await (const text of response.text) {
@@ -70,7 +70,7 @@ export class Copilot {
   private userError(error: unknown) {
     if (error instanceof this.api.LanguageModelError) {
       switch (error.code) {
-        case 'NoPermissions': return new Error('请在 VS Code 中登录 GitHub Copilot，并允许问道使用所选模型。');
+        case 'NoPermissions': return new Error('请在 VS Code 中登录 GitHub Copilot，并允许摸鱼仙途使用所选模型。');
         case 'NotFound': return new Error('所选 Copilot 模型不可用，请到 AI 设置中重新加载模型。');
         case 'Blocked': return new Error('Copilot 暂时无法使用，请检查账号配额或组织权限。');
       }

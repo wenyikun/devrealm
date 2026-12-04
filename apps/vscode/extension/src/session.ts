@@ -4,7 +4,7 @@ import { GameEngine, GameError, type GameSave } from '@devrealm/core';
 import { NarrativeGenerator } from '@devrealm/narrative';
 import { JsonSaveStore } from '@devrealm/storage';
 import { xianxia } from '@devrealm/world-xianxia';
-import { generationId, type ClientMessage, type Generation, type Pending, type ReaderGame, type ViewMessage } from '../../protocol';
+import { generationId, type ClientMessage, type Generation, type ModelProvider, type Pending, type ReaderGame, type ViewMessage } from '../../protocol';
 import { SettingsStore } from './settings';
 import type { Copilot } from './copilot';
 
@@ -21,7 +21,7 @@ export class Session {
   private testingSettings = false;
 
   constructor(private readonly context: ExtensionContext, private readonly post: (message: ViewMessage) => void,
-    private readonly copilot: Copilot) {
+    copilot: Copilot) {
     this.saves = new JsonSaveStore(join(context.globalStorageUri.fsPath, 'phase1', 'saves'));
     this.settings = new SettingsStore(context,copilot);
   }
@@ -47,18 +47,18 @@ export class Session {
           if (this.pending?.id === message.id) this.pending.controller.abort();
           return;
         case 'settings': return await this.updateSettings(message);
-        case 'copilotModels': return await this.listCopilotModels();
+        case 'models': return await this.listModels(message.provider, message.refresh);
       }
     } catch (error) {
       this.post({type:'failed', message:describe(error)});
     }
   }
 
-  private async listCopilotModels() {
+  private async listModels(provider: ModelProvider, refresh = true) {
     try {
-      this.post({type:'copilotModels',models:await this.copilot.list()});
+      this.post({type:'models',provider,...await this.settings.listModels(provider, refresh)});
     } catch (error) {
-      this.post({type:'copilotModels',models:[],error:describe(error)});
+      this.post({type:'models',provider,models:[],error:describe(error)});
     }
   }
 

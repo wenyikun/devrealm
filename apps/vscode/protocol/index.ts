@@ -1,14 +1,18 @@
 import { z } from 'zod';
 import { actionSchema, profileSchema, uuid, type Profile, type SaveSummary, type Scene } from '@devrealm/core';
 
-export const AI_PRESETS = {
-  copilot: {label: 'GitHub Copilot', endpoint: '', model: '', models: [] as readonly string[]},
-  deepseek: {label: 'DeepSeek', endpoint: 'https://api.deepseek.com', model: 'deepseek-chat', models: ['deepseek-chat', 'deepseek-reasoner'] as readonly string[]},
-  openai: {label: 'OpenAI', endpoint: 'https://api.openai.com/v1', model: 'gpt-4.1-mini', models: ['gpt-4.1-mini', 'gpt-4.1', 'gpt-4o'] as readonly string[]},
-  compatible: {label: 'OpenAI 兼容接口', endpoint: '', model: '', models: [] as readonly string[]},
+const modelProvider = z.enum(['copilot', 'deepseek', 'openai', 'anthropic', 'google', 'openrouter']);
+export const AI_PROVIDERS = {
+  copilot: 'GitHub Copilot',
+  deepseek: 'DeepSeek',
+  openai: 'OpenAI',
+  anthropic: 'Anthropic',
+  google: 'Google Gemini',
+  openrouter: 'OpenRouter',
+  compatible: 'OpenAI 兼容接口',
 } as const;
 export const settingFields = z.object({
-  provider: z.enum(['unset', 'copilot', 'deepseek', 'openai', 'compatible']),
+  provider: z.enum(['unset', 'compatible', ...modelProvider.options]),
   endpoint: z.string().trim().max(350),
   model: z.string().trim().max(256),
   usage: z.boolean(),
@@ -29,14 +33,20 @@ export const clientSchema = z.discriminatedUnion('type', [
   z.object({type: z.literal('load'), id: uuid}).strict(),
   actRequest,
   z.object({type: z.literal('cancel'), id: uuid}).strict(),
-  z.object({type: z.literal('copilotModels')}).strict(),
+  z.object({type: z.literal('models'), provider: modelProvider, refresh: z.boolean().optional()}).strict(),
   z.object({type: z.literal('settings'), operation: z.enum(['test', 'save']), settings: settingsInput}).strict(),
 ]);
 
 export type ClientMessage = z.infer<typeof clientSchema>;
 export type SettingsInput = z.infer<typeof settingsInput>;
-export type PublicSettings = z.infer<typeof settingFields> & {hasKey: boolean};
-export type CopilotModel = {id: string; name: string};
+export type SavedProviderProfile = {endpoint: string; model: string; usage: boolean; hasKey: boolean};
+export type ProviderId = Exclude<SettingsInput['provider'], 'unset'>;
+export type PublicSettings = z.infer<typeof settingFields> & {
+  hasKey: boolean;
+  profiles?: Partial<Record<ProviderId, SavedProviderProfile>>;
+};
+export type ModelProvider = z.infer<typeof modelProvider>;
+export type ModelOption = {id: string; name: string};
 export type Generation = z.infer<typeof startRequest> | z.infer<typeof actRequest>;
 export type ReaderTurn = {
   number: number; title?: string; body: string;
@@ -56,7 +66,7 @@ export type ViewMessage =
   | {type:'text'; id: string; delta: string}
   | {type:'failed'; message: string; id?: string; request?: Generation}
   | {type:'cancelled'; id: string; request: Generation}
-  | {type:'copilotModels'; models: CopilotModel[]; error?: string}
+  | {type:'models'; provider: ModelProvider; models: ModelOption[]; error?: string}
   | {type:'settings'; settings: PublicSettings; operation: 'test'|'save'; message: string}
   | {type:'settingsFailed'; operation: 'test'|'save'; message: string};
 
