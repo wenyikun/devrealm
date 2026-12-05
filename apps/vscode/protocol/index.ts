@@ -56,6 +56,7 @@ export type ReaderTurn = {
 export type ReaderGame = {
   id: string; revision: number; profile: Profile; realm: string; scene: Scene;
   turns: ReaderTurn[]; visited: string[]; notes: string[];
+  people: {name: string; memories: string[]}[];
 };
 export type Pending = {id: string; request: Generation; draft: string; repairing: boolean};
 export type ViewMessage =

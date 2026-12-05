@@ -305,6 +305,12 @@ summary { cursor: pointer; color: var(--muted); }
 }
 .world-list dt { font-weight: 600; flex: none; }
 .world-list dd { margin: 0; color: var(--muted); text-align: right; min-width: 0; }
+.known-people { margin-top: 22px; }
+.known-people h2 { font-size: 1em; margin: 0 0 8px; }
+.known-people > p, .known-people details { margin: 0; padding: 8px 0; border-top: 1px solid var(--line); }
+.known-people summary { cursor: pointer; }
+.known-people ul { padding-inline-start: 1.2em; margin: 6px 0 0; color: var(--muted); }
+.known-people li + li { margin-top: 4px; }
 
 @media (max-height: 390px) {
   .hero { min-height: 185px; }

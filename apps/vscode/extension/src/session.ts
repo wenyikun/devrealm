@@ -203,10 +203,26 @@ function publicPending({id,request,draft,repairing}: Pending): Pending {
 
 function readerView(save: GameSave): ReaderGame {
   const {state, turns} = save;
+  const people = new Map<string, string[]>();
+  for (const turn of turns) {
+    for (const name of turn.changes.scene.present) {
+      if (name !== state.player.profile.name && !people.has(name)) people.set(name, []);
+    }
+  }
+  const names = new Map(state.story?.characters.map(character => [character.id, character.name]));
+  for (const experience of state.story?.experiences ?? []) {
+    if (experience.visibility !== 'observed') continue;
+    for (const id of experience.characterIds) {
+      const name = names.get(id);
+      if (!name) continue;
+      people.set(name, [...(people.get(name) ?? []), experience.statement].slice(-3));
+    }
+  }
   return {
     id:save.id, revision:save.revision, profile:state.player.profile, realm:state.player.realm, scene:state.scene,
     visited: [...new Set(turns.map(turn => turn.changes.scene.location))],
     notes: state.facts.filter(fact => fact.kind === 'observed').slice(-16).reverse().map(fact => fact.statement),
+    people: [...people].map(([name, memories]) => ({name, memories: [...memories].reverse()})),
     turns: turns.map(turn => ({
       number:turn.number, title:turn.title, body:turn.body, action:turn.action?.text,
       location:turn.changes.scene.location, minute:turn.changes.scene.minute,

@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { id, name, short, count } from './fields';
+import { recapSchema, storyChangesSchema, storyProposalSchema, storyStateSchema } from './story';
+
+export { id } from './fields';
+export type { CharacterProfile, StoryChanges, StoryState } from './story';
 
 export const uuid = z.string().uuid();
-export const id = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
-const name = z.string().trim().min(1).max(36);
-const short = z.string().trim().min(1).max(160);
-const count = z.number().int().nonnegative();
 export const profileSchema = z.object({
   name,
   address: z.string().trim().max(18),
@@ -43,6 +44,7 @@ export const stateSchema = z.object({
   player: playerSchema,
   scene: sceneSchema,
   facts: z.array(factSchema),
+  story: storyStateSchema.optional(),
 }).strict();
 
 export const proposalSchema = z.object({
@@ -55,6 +57,8 @@ export const proposalSchema = z.object({
   }).strict(),
   facts: z.array(factProposalSchema).max(8),
   realm: realmSchema.optional(),
+  story: storyProposalSchema.optional(),
+  recap: recapSchema.optional(),
 }).strict();
 export const usageSchema = z.object({
   inputTokens: count.optional(),
@@ -80,7 +84,10 @@ export const turnSchema = z.object({
   title: z.string().min(1).max(48).optional(),
   body: z.string().min(1).max(11000),
   options: z.array(z.object({id: z.string(), text: short}).strict()).max(4),
-  changes: z.object({scene: sceneSchema, facts: z.array(factSchema), realm: realmSchema.optional()}).strict(),
+  changes: z.object({
+    scene: sceneSchema, facts: z.array(factSchema), realm: realmSchema.optional(),
+    story: storyChangesSchema.optional(), recap: recapSchema.optional(),
+  }).strict(),
   model: modelSchema.optional(),
   committedAt: count,
 }).strict();

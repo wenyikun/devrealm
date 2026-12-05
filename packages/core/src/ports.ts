@@ -1,4 +1,5 @@
-import type { Fact, GameSave, Narrative, Profile, SaveSummary, WorldState } from './state';
+import type { CharacterProfile, Fact, GameSave, Narrative, Profile, SaveSummary, WorldState } from './state';
+import type { StoryContext } from './memory';
 
 export type NarrationInput = {
   lore: string;
@@ -6,6 +7,7 @@ export type NarrationInput = {
   state: WorldState;
   recent: GameSave['turns'];
   facts: Fact[];
+  memory?: StoryContext;
   action: string | null;
 };
 export type GenerationOptions = {
@@ -21,6 +23,7 @@ export interface WorldDefinition {
   id: string;
   lore: string;
   rules: string;
+  cast?: readonly CharacterProfile[];
   opening(profile: Profile): Opening;
 }
 export interface SaveStore {

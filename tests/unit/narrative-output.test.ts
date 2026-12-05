@@ -66,6 +66,35 @@ describe('流式续写回合记录', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('空的人物记忆列表和旧场景附带的时刻不影响有效记录', async () => {
+    const characters = [{id:'meng-qi', situation:'正在收拾门前的油伞。'}];
+    const {calls,narrator} = providerFor({text:body + '\n@@TURN@@\n' + JSON.stringify({
+      ...proposal,
+      scene:{...proposal.scene, minute:input.state.scene.minute},
+      story:{characters, experiences:[], relationships:[], threads:[], foreshadowing:[]},
+      recap:null,
+    })});
+    const result = await narrator.generate(input);
+    expect(result).toMatchObject({...proposal, story:{characters}});
+    expect(result.story).toEqual({characters});
+    expect(result.scene).toEqual(proposal.scene);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('只补缺失的场景字段，保留正文、事实和已经生成的人物记录', async () => {
+    const {elapsedMinutes, ...scene} = proposal.scene;
+    const story = {characters:[{id:'meng-qi', situation:'正在收拾门前的油伞。'}]};
+    const {calls,narrator} = providerFor(
+      {text:body + '\n@@TURN@@\n' + JSON.stringify({...proposal, scene, story})},
+      {text:JSON.stringify({scene:{elapsedMinutes}})},
+    );
+    expect(await narrator.generate(input)).toMatchObject({...proposal, body, story});
+    expect(calls).toHaveLength(2);
+    expect(JSON.parse(calls[1].messages[1].content)).toMatchObject({
+      body, draft:{scene, story}, invalidFields:['scene.elapsedMinutes'],
+    });
+  });
+
   it.each([
     ['整个回合记录', ''],
     ['必填场景信息', '\n@@TURN@@\n{"options":[],"scene":{"location":"青石村"},"facts":[]}'],

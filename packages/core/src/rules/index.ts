@@ -1,13 +1,10 @@
-import { narrativeSchema, REALMS, sceneSchema, type GameSave, type Narrative, type Realm, type Turn, type WorldState } from '../state';
+import { narrativeSchema, REALMS, sceneSchema, type CharacterProfile, type GameSave, type Narrative, type Realm, type StoryState, type Turn, type WorldState } from '../state';
+import { GameError } from './error';
+import { applyStory } from './story';
 
-export class GameError extends Error {
-  constructor(readonly code: 'conflict' | 'missing' | 'invalid' | 'corrupt', message: string) {
-    super(message);
-    this.name = 'GameError';
-  }
-}
+export { GameError } from './error';
 
-export function settle(state: WorldState, raw: Narrative, number: number) {
+export function settle(state: WorldState, raw: Narrative, number: number, seeds: CharacterProfile[] = []) {
   const validated = narrativeSchema.safeParse(raw);
   if (!validated.success) throw new GameError('invalid', '这段续写的格式不完整，请重试。');
   const narrative = validated.data;
@@ -46,10 +43,18 @@ export function settle(state: WorldState, raw: Narrative, number: number) {
   }
 
   const options = [...new Set(narrative.options)].map((text, index) => ({id: number + ':' + (index + 1), text}));
+  const storyChanges = {...narrative.story, ...(seeds.length ? {seedCharacters: seeds} : {})};
+  const story = applyStory(state.story, storyChanges, number);
   return {
     narrative,
     options,
-    changes: { scene: checkedScene.data, facts, ...(realmChange ? { realm: realmChange } : {}) },
+    story,
+    changes: {
+      scene: checkedScene.data, facts,
+      ...(realmChange ? {realm: realmChange} : {}),
+      ...(story !== state.story ? {story: storyChanges} : {}),
+      ...(narrative.recap ? {recap: narrative.recap} : {}),
+    },
   };
 }
 
@@ -57,6 +62,7 @@ export function assertSaveHistory(save: GameSave) {
   const actionIds = new Set<string>();
   const facts = new Map<string, Turn['changes']['facts'][number]>();
   let realm: Realm = '凡人';
+  let story: StoryState | undefined;
   let last = save.turns[0];
   for (const [index, turn] of save.turns.entries()) {
     if (turn.number !== index || (index === 0) !== (turn.action === null)
@@ -72,11 +78,17 @@ export function assertSaveHistory(save: GameSave) {
       if (index === 0 || REALMS.indexOf(turn.changes.realm) !== REALMS.indexOf(realm) + 1) invalidHistory();
       realm = turn.changes.realm;
     }
+    try { story = applyStory(story, turn.changes.story, index); }
+    catch (error) {
+      if (error instanceof GameError) invalidHistory();
+      throw error;
+    }
     last = turn;
   }
   if (save.revision !== last.number || save.updatedAt !== last.committedAt
     || save.createdAt !== save.turns[0].committedAt
     || save.state.player.realm !== realm
+    || JSON.stringify(save.state.story) !== JSON.stringify(story)
     || JSON.stringify(save.state.scene) !== JSON.stringify(last.changes.scene)
     || JSON.stringify(save.state.facts) !== JSON.stringify([...facts.values()])) invalidHistory();
 }

@@ -1,11 +1,13 @@
 import type { WorldDefinition } from '@devrealm/core';
 import { lore } from './lore';
+import { cast } from './lore/cast';
 import { openingChapters } from './openings';
 import { worldRules } from './rules';
 
 export const xianxia: WorldDefinition = {
   id: 'qinglan',
   lore,
+  cast,
   rules: worldRules,
   opening(profile) {
     const player = {profile, realm: '凡人'} as const;

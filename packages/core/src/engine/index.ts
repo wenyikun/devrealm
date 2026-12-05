@@ -1,7 +1,8 @@
 import type { GenerationOptions, Narrator, SaveStore, WorldDefinition } from '../ports';
-import { relatedFacts } from '../memory';
+import { narrationMemory } from '../memory';
 import { GameError, settle } from '../rules';
-import { actionSchema, profileSchema, uuid, type GameSave, type PlayerAction, type Profile, type Turn } from '../state';
+import { applyStory } from '../rules/story';
+import { actionSchema, profileSchema, uuid, type CharacterProfile, type GameSave, type PlayerAction, type Profile, type Turn, type WorldState } from '../state';
 
 export class GameEngine {
   constructor(readonly world: WorldDefinition, readonly narrator: Narrator, readonly saves: SaveStore) {}
@@ -18,21 +19,23 @@ export class GameEngine {
     }
     options?.signal?.throwIfAborted();
     const opening = this.world.opening(cleanProfile);
+    const seeds = this.unrecordedCast(opening.state);
+    const state = this.withCast(opening.state, seeds, 0);
     const output = opening.narrative ?? await this.narrator.generate({
-      lore: this.world.lore, worldRules: this.world.rules, state: opening.state,
-      recent: [], facts: relatedFacts(opening.state, null), action: null,
+      lore: this.world.lore, worldRules: this.world.rules, state,
+      ...narrationMemory(state, [], null), action: null,
     }, options);
-    const result = settle(opening.state, output, 0);
+    const result = settle(opening.state, output, 0, seeds);
     const now = Date.now();
     const turn: Turn = {
       number: 0, action: null, title: result.narrative.title, body: result.narrative.body,
-      options: result.options, changes: {scene: result.changes.scene, facts: [...opening.state.facts, ...result.changes.facts]},
+      options: result.options, changes: {...result.changes, facts: [...opening.state.facts, ...result.changes.facts]},
       committedAt: now, model: result.narrative.model,
     };
     options?.signal?.throwIfAborted();
     return this.saves.create({
       schemaVersion: 1, id, worldId: this.world.id, revision: 0, createdAt: now, updatedAt: now,
-      state: {...opening.state, ...turn.changes},
+      state: {...opening.state, scene: turn.changes.scene, facts: turn.changes.facts, story: result.story},
       turns: [turn],
     });
   }
@@ -61,12 +64,14 @@ export class GameEngine {
     if (!text) throw new GameError('invalid', '这条行动建议已经失效。');
 
     options?.signal?.throwIfAborted();
-    const output = await this.narrator.generate({
-      lore: this.world.lore, worldRules: this.world.rules, state: save.state,
-      recent: save.turns.slice(-6), facts: relatedFacts(save.state, text), action: text,
-    }, options);
     const number = latest.number + 1;
-    const result = settle(save.state, output, number);
+    const seeds = this.unrecordedCast(save.state);
+    const state = this.withCast(save.state, seeds, number);
+    const output = await this.narrator.generate({
+      lore: this.world.lore, worldRules: this.world.rules, state,
+      ...narrationMemory(state, save.turns, text), action: text,
+    }, options);
+    const result = settle(save.state, output, number, seeds);
     const now = Math.max(Date.now(), save.updatedAt);
     const turn: Turn = {
       number, action: { request: action, text }, title: result.narrative.title, body: result.narrative.body,
@@ -77,9 +82,21 @@ export class GameEngine {
       : save.state.player;
     const candidate: GameSave = {
       ...save, revision: number, updatedAt: now, turns: [...save.turns, turn],
-      state: { ...save.state, player: nextPlayer, scene: result.changes.scene, facts: [...save.state.facts, ...result.changes.facts] },
+      state: {
+        player: nextPlayer, scene: result.changes.scene,
+        facts: [...save.state.facts, ...result.changes.facts], story: result.story,
+      },
     };
     options?.signal?.throwIfAborted();
     return this.saves.commit(id, expectedRevision, candidate);
+  }
+
+  private unrecordedCast(state: WorldState) {
+    const recorded = state.story?.characters ?? [];
+    return (this.world.cast ?? []).filter(seed => !recorded.some(entry => entry.id === seed.id || entry.name === seed.name));
+  }
+
+  private withCast(state: WorldState, seeds: CharacterProfile[], turn: number): WorldState {
+    return seeds.length ? {...state, story: applyStory(state.story, {seedCharacters: seeds}, turn)} : state;
   }
 }

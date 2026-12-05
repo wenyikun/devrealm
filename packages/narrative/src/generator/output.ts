@@ -4,6 +4,7 @@ const bodyLimit = 11_000;
 const metadataLimit = 16_000;
 const trailerStart = /(?:^|\r?\n)[ \t]*(?=@@TURN@@|\x60{3}|\{)/i;
 const trailerPrefixes = ['@@TURN@@', '\x60\x60\x60', '{'];
+const modelProposalSchema = proposalSchema.extend({scene: proposalSchema.shape.scene.strip()});
 
 export class TurnOutput {
   body = '';
@@ -53,27 +54,46 @@ export class TurnOutput {
   }
 }
 
-export function readTurnMetadata(text: string) {
+export function readTurnMetadata(text: string, previous?: Record<string, unknown>) {
   const raw = readJsonObject(text);
   if (!isObject(raw)) return {};
 
-  const {body, options, facts, title, scene, realm, ...other} = raw;
-  const normalizedScene = isObject(scene) && typeof scene.elapsedMinutes === 'string'
-    && /^\d+$/.test(scene.elapsedMinutes.trim())
-    ? {...scene, elapsedMinutes: Number(scene.elapsedMinutes)}
-    : scene;
-  const proposal = proposalSchema.safeParse({
-    ...other,
+  const {body, ...fields} = raw;
+  const draft = {...previous, ...fields};
+  for (const key of ['scene', 'story']) {
+    const original = previous?.[key];
+    const patch = fields[key];
+    if (isObject(original) && isObject(patch)) draft[key] = {...original, ...patch};
+  }
+
+  const {options, facts, title, scene, realm, story, recap} = draft;
+  const proposal = modelProposalSchema.safeParse({
     options: Array.isArray(options) ? options.slice(0, 4) : options ?? [],
     facts: facts ?? [],
-    title: typeof title === 'string' ? title.trim() || undefined : title ?? undefined,
-    realm: typeof realm === 'string' ? realm.trim() || undefined : realm ?? undefined,
-    scene: normalizedScene,
+    title: optionalText(title),
+    scene: isObject(scene) && typeof scene.elapsedMinutes === 'string' && /^\d+$/.test(scene.elapsedMinutes.trim())
+      ? {...scene, elapsedMinutes: Number(scene.elapsedMinutes)}
+      : scene,
+    realm: optionalText(realm),
+    story: normalizeStory(story),
+    recap: optionalText(recap),
   });
   return {
     proposal: proposal.success ? proposal.data : undefined,
+    invalidFields: proposal.success ? undefined : [...new Set(proposal.error.issues.map(issue => issue.path.join('.')))],
+    draft,
     body: typeof body === 'string' ? body.trim() : undefined,
   };
+}
+
+function optionalText(value: unknown) {
+  return typeof value === 'string' ? value.trim() || undefined : value ?? undefined;
+}
+
+function normalizeStory(story: unknown) {
+  if (!isObject(story)) return story ?? undefined;
+  const changes = Object.entries(story).filter(([, value]) => value != null && !(Array.isArray(value) && value.length === 0));
+  return changes.length ? Object.fromEntries(changes) : undefined;
 }
 
 function readJsonObject(text: string): unknown {

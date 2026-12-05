@@ -21,8 +21,18 @@ it('侧栏可选择和测试 Copilot、续写、取消重试并在重启后继�
   } as unknown as ExtensionContext;
   const body = '陆长生低头端详，陶碗里放着半片折断的芦苇。';
   const turn = frame(body,{
-    scene:{location:'青石村 · 陆家旧院',elapsedMinutes:1,present:['孟老七']},
+    scene:{location:'青石村 · 陆家旧院',elapsedMinutes:1,present:['孟七']},
     options:['仔细看碗里有什么'],facts:[],
+    story:{
+      characters:[{id:'meng-qi', secret:'废渡改用私印'}],
+      experiences:[
+        {id:'bowl-reed', characterIds:['meng-qi'], topics:['陶碗'], statement:'孟七给陆长生看了碗里的半片芦苇。',
+          visibility:'observed', significance:'ordinary', playerInvolved:true},
+        {id:'sealed-wharf', characterIds:['yan-jiuniang'], topics:['账簿'], statement:'严九娘扣下了货主的隐秘账页。',
+          visibility:'hidden', significance:'lasting', playerInvolved:false},
+      ],
+      threads:[{id:'offscreen-goods', title:'账页去向', summary:'暗市另有买家正在追账。', characterIds:['yan-jiuniang']}],
+    },
   });
   const sendRequest = vi.fn(async () => ({
     async *text() {
@@ -85,11 +95,25 @@ it('侧栏可选择和测试 Copilot、续写、取消重试并在重启后继�
       vi.useRealTimers();
     }
 
+    const partialTurn = turn.replace('"elapsedMinutes":1,', '');
+    sendRequest
+      .mockImplementationOnce(async () => ({
+        async *text() {
+          yield partialTurn.slice(0,10);
+          yield partialTurn.slice(10);
+        },
+      }))
+      .mockImplementationOnce(async () => ({
+        async *text() { yield '{"scene":{"elapsedMinutes":1}}'; },
+      }));
     await send(request);
-    expect(view.filter(event => event.type === 'text').length).toBeGreaterThan(1);
+    expect(view.filter(event => event.type === 'repairing')).toHaveLength(1);
     const completed = view.at(-1);
     expect(completed).toMatchObject({type:'game',game:{id,revision:1}});
     if (completed?.type !== 'game') throw new Error('续写未完成');
+    expect(completed.game.people).toEqual([{name:'孟七', memories:['孟七给陆长生看了碗里的半片芦苇。']}]);
+    expect(JSON.stringify(completed.game)).not.toMatch(/废渡改用私印|严九娘|账页去向|offscreen-goods|自称“老夫”/u);
+    expect(view.filter(event => event.type === 'text').map(event => event.delta).join('')).toBe(body);
     const narration = completed.game.turns[1].body.replace(/“[^”]*”/gu, '');
     expect(narration).toContain('陆长生低头端详');
     expect(narration).not.toMatch(/[你您]/u);
@@ -103,7 +127,7 @@ it('侧栏可选择和测试 Copilot、续写、取消重试并在重启后继�
     expect(view.at(-1)).toMatchObject({
       type:'init',
       settings:{provider:'copilot',model:model.id},
-      game:{id,revision:1,turns:[expect.objectContaining({present:['孟七']}),expect.objectContaining({present:['孟老七']})]},
+      game:{id,revision:1,turns:[expect.objectContaining({present:['孟七']}),expect.objectContaining({present:['孟七']})]},
     });
     const initView = view.at(-1);
     if (initView?.type === 'init') expect(initView.game?.notes.length).toBeGreaterThan(0);

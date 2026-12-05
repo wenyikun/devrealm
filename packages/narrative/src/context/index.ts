@@ -31,7 +31,7 @@ export function buildMessages(input: NarrationInput): Message[] {
     ? input.facts.map(fact => {
       const kind = fact.kind === 'observed' ? '亲历' : '听闻';
       const about = fact.about.length ? `（关联：${fact.about.join('、')}）` : '';
-      return `- [${fact.id}]（${kind}）${fact.statement}${about}`;
+      return `- [${fact.id}]（第 ${fact.sourceTurn} 回 · ${kind}）${fact.statement}${about}`;
     })
     : ['（暂无）'];
 
@@ -47,7 +47,20 @@ export function buildMessages(input: NarrationInput): Message[] {
 
   const requestLine = input.action === null
     ? '根据主角出身写出凡人流修仙开篇：第一幕便让主角直面仙凡之隔与真实修仙异象（灵气、法器、修士或宗门手段），并给出一个机遇与凶险并存的真实抉择。'
-    : '承接上文与主角本回合行动推进剧情，写出真实修仙质感与实质进展，在新的利害抉择点自然收束。';
+    : '承接主角本回合行动，写清关键经过和眼前后果，在适合主角决定下一步时收束。';
+
+  const memory = input.memory;
+  const storySections = memory ? [
+    ['相关人物档案', memory.characters],
+    ['人物经历（关联人物知情；observed 为主角亲历，reported 为听闻，hidden 为幕后）', memory.experiences],
+    ['人物关系（单向；basis 为经历标识）', memory.relationships],
+    ['相关故事线（active 进行中，dormant 暂置，resolved 已收束）', memory.threads],
+    ['伏笔记录（保留埋下与回收的回合）', memory.foreshadowing],
+    ['过往章节摘要（连续切片，仅用于恢复上下文）', memory.chapters],
+  ].filter(([, entries]) => entries.length).map(([label, entries]) => `【${label}】\n${JSON.stringify(entries)}`) : [];
+  if (memory?.background) {
+    storySections.push(`【可选幕后进展（玩家不知情，按时间和人物处境决定是否推进）】\n${JSON.stringify(memory.background)}`);
+  }
 
   const sections = [
     `【世界设定】\n${input.lore}`,
@@ -55,6 +68,7 @@ export function buildMessages(input: NarrationInput): Message[] {
     `【主角状态】\n${profileLines.join('\n')}`,
     `【当前场景】\n地点：${location}\n时间：${formatSceneTime(minute)}\n在场人物：${present.length ? present.join('、') : '独自一人'}`,
     `【已知事实（不得违背；复用 ID 时保留原陈述）】\n${factLines.join('\n')}`,
+    ...storySections,
     `【近期剧情】\n${recentBlocks.join('\n\n')}`,
     `【本回合主角行动】\n${input.action ?? '（开篇）'}`,
     `【续写要求】\n${requestLine}`,

@@ -206,6 +206,15 @@ export function World({game}: {game:ReaderGame}) {
           <div><dt>见闻</dt><dd>{game.visited.join('、')}</dd></div>
           <div><dt>往事</dt><dd>{chapters.map(turn => turn.title).join('、') || '初入青岚'}</dd></div>
         </dl>
+        {game.people.length > 0 && <section className="known-people" aria-label="人物见闻">
+          <h2>人物</h2>
+          {game.people.map(person => person.memories.length
+            ? <details key={person.name}>
+              <summary>{person.name}</summary>
+              <ul>{person.memories.map((memory, index) => <li key={index}>{memory}</li>)}</ul>
+            </details>
+            : <p key={person.name}>{person.name}</p>)}
+        </section>}
       </div>
     </main>
   </>;
