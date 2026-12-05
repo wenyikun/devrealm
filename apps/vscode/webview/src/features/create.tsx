@@ -65,7 +65,10 @@ export function Create() {
           </fieldset>
           <Notices tone="error" text={error || notice?.message}/>
           {pending
-            ? <div className="progress" role="status"><span className="pulse"/> 正在写下开篇… <button type="button" className="quiet" onClick={() => send({type:'cancel',id:pending.id})}>取消</button></div>
+            ? <div className="progress" role="status"><span className="pulse"/>
+              {pending.repairing ? '正在补录回合记录…' : pending.draft ? '正在写下开篇…' : '正在等待模型输出…'}
+              <button type="button" className="quiet" onClick={() => send({type:'cancel',id:pending.id})}>取消</button>
+            </div>
             : <button className="primary form-submit">
               {retry?.type === 'start' ? '再试一次' : '踏入此世'} <Icon name="next" />
             </button>}

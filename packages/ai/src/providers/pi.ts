@@ -37,8 +37,7 @@ export function piProvider(provider: PiProviderId, id: string, key: string, repo
 
   return {
     async complete(request) {
-      const timeout = AbortSignal.timeout(150_000);
-      const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
+      const signal = request.signal ?? AbortSignal.timeout(150_000);
       signal.throwIfAborted();
       let status: number | undefined;
       const safeFetch: typeof fetch = async (input, options) => {
@@ -63,7 +62,7 @@ export function piProvider(provider: PiProviderId, id: string, key: string, repo
         }
       }
       request.signal?.throwIfAborted();
-      if (timeout.aborted) throw new Error('模型等候超时，请重试。');
+      if (signal.aborted) throw new Error('模型等候超时，请重试。');
       const result = await stream.result();
       if (status === 401 || status === 403) throw new Error('模型服务拒绝了请求，请检查 API Key 和权限。');
       if (status === 429) throw new Error('模型服务暂时限流，请稍后重试。');

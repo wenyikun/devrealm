@@ -35,11 +35,13 @@ export class Copilot {
   }
 
   private async complete(model: vscode.LanguageModelChat, request: CompletionRequest) {
-    const deadline = AbortSignal.timeout(150_000);
-    const signal = request.signal ? AbortSignal.any([request.signal,deadline]) : deadline;
+    const signal = request.signal ?? AbortSignal.timeout(150_000);
     signal.throwIfAborted();
     const cancellation = new this.api.CancellationTokenSource();
-    const cancel = () => cancellation.cancel();
+    const cancel = () => {
+      cancellation.cancel();
+      cancellation.dispose();
+    };
     signal.addEventListener('abort',cancel,{once:true});
     try {
       // Keep the narration instructions and turn data together in a user message.
@@ -47,6 +49,7 @@ export class Copilot {
       const response = await model.sendRequest([this.api.LanguageModelChatMessage.User(prompt)],{
         justification:'为《问道》生成开篇和续写。',
       },cancellation.token);
+      signal.throwIfAborted();
       let hasText = false;
       for await (const text of response.text) {
         signal.throwIfAborted();
@@ -57,13 +60,13 @@ export class Copilot {
       if (!hasText) throw new Error('Copilot 没有返回文本，请重试。');
       return {model:(model.name.trim() || model.id).slice(0,160)};
     } catch (error) {
-      cancel();
+      if (!signal.aborted) cancellation.cancel();
       request.signal?.throwIfAborted();
-      if (deadline.aborted) throw new Error('Copilot 响应超时，请重试。');
+      if (signal.aborted) throw new Error('Copilot 响应超时，请重试。');
       throw this.userError(error);
     } finally {
       signal.removeEventListener('abort',cancel);
-      cancellation.dispose();
+      if (!signal.aborted) cancellation.dispose();
     }
   }
 

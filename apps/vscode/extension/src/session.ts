@@ -1,5 +1,6 @@
 import type { ExtensionContext } from 'vscode';
 import { join } from 'node:path';
+import { withTimeout } from '@devrealm/ai';
 import { GameEngine, GameError, type GameSave } from '@devrealm/core';
 import { NarrativeGenerator } from '@devrealm/narrative';
 import { JsonSaveStore } from '@devrealm/storage';
@@ -128,7 +129,7 @@ export class Session {
 
   private async generate(request: Generation) {
     if (this.pending || this.loading) return;
-    const pending = {id:generationId(request), request, draft:'', controller:new AbortController()};
+    const pending = {id:generationId(request), request, draft:'', repairing:false, controller:new AbortController()};
     this.pending = pending;
     this.lastFailure = undefined;
     this.post({type:'started',pending:publicPending(pending)});
@@ -138,13 +139,20 @@ export class Session {
       if (request.type === 'act' && this.game?.id !== request.saveId) {
         throw new GameError('conflict','请先打开要继续的存档。');
       }
-      const narrator = new NarrativeGenerator(await this.settings.provider());
+      const provider = await withTimeout(() => this.settings.provider(), {
+        signal, ms: 20_000, error: new Error('加载所选模型超时，请重试。'),
+      });
+      const narrator = new NarrativeGenerator(provider);
       const engine = new GameEngine(xianxia, narrator, this.saves);
       const stream = {
         signal,
         onText: (delta: string) => {
           pending.draft += delta;
           this.post({type:'text',id:pending.id,delta});
+        },
+        onRepair: () => {
+          pending.repairing = true;
+          this.post({type:'repairing',id:pending.id});
         },
       };
       const save = request.type === 'start'
@@ -189,8 +197,8 @@ export class Session {
   }
 }
 
-function publicPending({id,request,draft}: Pending): Pending {
-  return {id,request,draft};
+function publicPending({id,request,draft,repairing}: Pending): Pending {
+  return {id,request,draft,repairing};
 }
 
 function readerView(save: GameSave): ReaderGame {

@@ -77,7 +77,7 @@ export function purgeDamagedSaves() {
 
 export function submit(request: Generation) {
   if (get().pending || get().loading) return;
-  set({pending:{id:generationId(request),request,draft:''},retry:undefined,notice:undefined});
+  set({pending:{id:generationId(request),request,draft:'',repairing:false},retry:undefined,notice:undefined});
   send(request);
 }
 
@@ -114,6 +114,9 @@ window.addEventListener('message', ({data}: MessageEvent<ViewMessage>) => {
     case 'started': set({pending:data.pending,retry:undefined,notice:undefined}); break;
     case 'text':
       if (current.pending?.id === data.id) set({pending:{...current.pending,draft:current.pending.draft + data.delta}});
+      break;
+    case 'repairing':
+      if (current.pending?.id === data.id) set({pending:{...current.pending,repairing:true}});
       break;
     case 'game': {
       const submittedFree = current.pending?.request.type === 'act'

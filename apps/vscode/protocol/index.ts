@@ -57,13 +57,14 @@ export type ReaderGame = {
   id: string; revision: number; profile: Profile; realm: string; scene: Scene;
   turns: ReaderTurn[]; visited: string[]; notes: string[];
 };
-export type Pending = {id: string; request: Generation; draft: string};
+export type Pending = {id: string; request: Generation; draft: string; repairing: boolean};
 export type ViewMessage =
   | {type:'init'; settings: PublicSettings; saves: SaveSummary[]; damaged: number; game?: ReaderGame; pending?: Pending; restoreError?: string}
   | {type:'saves'; saves: SaveSummary[]; damaged: number}
   | {type:'game'; game: ReaderGame; completedId?: string}
   | {type:'started'; pending: Pending}
   | {type:'text'; id: string; delta: string}
+  | {type:'repairing'; id: string}
   | {type:'failed'; message: string; id?: string; request?: Generation}
   | {type:'cancelled'; id: string; request: Generation}
   | {type:'models'; provider: ModelProvider; models: ModelOption[]; error?: string}

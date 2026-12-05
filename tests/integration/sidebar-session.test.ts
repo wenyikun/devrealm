@@ -37,7 +37,8 @@ it('侧栏可选择和测试 Copilot、续写、取消重试并在重启后继�
       return {text:response.text(), stream:response.text()};
     },
   };
-  const copilot = new Copilot(copilotApi([model]).api);
+  const {api,dispose} = copilotApi([model]);
+  const copilot = new Copilot(api);
   const view: ViewMessage[] = [];
   let session = new Session(context,message => view.push(message),copilot);
   const send = (request: ClientMessage) => session.receive(request);
@@ -62,6 +63,28 @@ it('侧栏可选择和测试 Copilot、续写、取消重试并在重启后继�
     await send({type:'cancel',id:action.id});
     await busy;
     expect(view.at(-1)).toMatchObject({type:'cancelled',request});
+
+    let modelStarted!: () => void;
+    const started = new Promise<void>(resolve => { modelStarted = resolve; });
+    sendRequest.mockImplementationOnce(async () => {
+      modelStarted();
+      return new Promise<never>(() => {});
+    });
+    dispose.mockClear();
+    vi.useFakeTimers();
+    try {
+      const stalled = send(request);
+      await started;
+      await vi.advanceTimersByTimeAsync(299_999);
+      expect(view.at(-1)).toMatchObject({type:'started',pending:{request}});
+      await vi.advanceTimersByTimeAsync(1);
+      await stalled;
+      expect(view.at(-1)).toMatchObject({type:'failed',request,message:'模型正文生成超时，请重试。'});
+      expect(dispose).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+
     await send(request);
     expect(view.filter(event => event.type === 'text').length).toBeGreaterThan(1);
     const completed = view.at(-1);

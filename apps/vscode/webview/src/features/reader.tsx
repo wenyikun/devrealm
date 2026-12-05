@@ -138,7 +138,9 @@ export function Reader({game}: {game:ReaderGame}) {
         </section>}
       </div>
     </main>
-    {pending ? <ReaderStatusBar kind="pending" onAction={() => send({type:'cancel',id:pending.id})} />
+    {pending ? <ReaderStatusBar kind="pending"
+        message={pending.repairing ? '正在补录回合记录…' : pending.draft ? '正在续写…' : '正在等待模型输出…'}
+        onAction={() => send({type:'cancel',id:pending.id})} />
       : notice && <ReaderStatusBar kind={notice.kind} message={notice.message}
         onDismiss={dismissNotice}
         onAction={retry?.type === 'act' ? () => {
@@ -158,7 +160,7 @@ function ReaderStatusBar({kind, message, onAction, onDismiss}: {
     <div className={'reader-status reader-status--' + kind + ' reading-content'}>
       <span className={'reader-status-dot' + (kind === 'pending' ? ' pulse' : '')} aria-hidden="true" />
       <p className="reader-status-text" role={kind === 'error' ? 'alert' : 'status'}>
-        {kind === 'pending' ? '正在续写…' : message || '续写未能完成，请稍后重试。'}
+        {message || '续写未能完成，请稍后重试。'}
       </p>
       <div className="reader-status-actions">
         {onAction && <button className={kind === 'pending' ? 'quiet' : 'reader-status-btn'} type="button" onClick={onAction}>

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { CompletionRequest, Provider, Usage } from '@devrealm/ai';
 import type { NarrationInput } from '@devrealm/core';
 import { NarrativeGenerator } from '@devrealm/narrative';
@@ -107,5 +107,34 @@ describe('流式续写回合记录', () => {
     });
     await expect(narrator.generate(input,{signal:controller.signal})).rejects.toMatchObject({name:'AbortError'});
     expect(attempt).toBe(2);
+  });
+
+  it('补录有独立的超时，模型不响应取消时也能退出', async () => {
+    vi.useFakeTimers();
+    try {
+      let repairSignal: AbortSignal | undefined;
+      const complete = vi.fn<Provider['complete']>()
+        .mockImplementationOnce(async ({onText}) => {
+          onText(body);
+          return {model:'test-model'};
+        })
+        .mockImplementationOnce(async ({signal}) => {
+          repairSignal = signal;
+          return new Promise<never>(() => {});
+        });
+      const onRepair = vi.fn();
+      const onText = vi.fn();
+      const narration = new NarrativeGenerator({complete}).generate(input,{onText,onRepair});
+      const timedOut = expect(narration).rejects.toThrow('正文已生成，但补录回合记录超时，请重试。');
+      await vi.advanceTimersByTimeAsync(89_999);
+      expect(onText).toHaveBeenCalledWith(body);
+      expect(onRepair).toHaveBeenCalledTimes(1);
+      expect(repairSignal?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await timedOut;
+      expect(repairSignal?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

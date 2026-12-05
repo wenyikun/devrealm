@@ -8,7 +8,11 @@ export type NarrationInput = {
   facts: Fact[];
   action: string | null;
 };
-export type GenerationOptions = { signal?: AbortSignal; onText?: (delta: string) => void };
+export type GenerationOptions = {
+  signal?: AbortSignal;
+  onText?: (delta: string) => void;
+  onRepair?: () => void;
+};
 export interface Narrator {
   generate(input: NarrationInput, options?: GenerationOptions): Promise<Narrative>;
 }

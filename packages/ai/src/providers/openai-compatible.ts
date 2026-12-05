@@ -35,8 +35,7 @@ export class OpenAICompatibleProvider implements Provider {
   constructor(private readonly config: OpenAISettings, private readonly transport = fetch) {}
 
   async complete(request: CompletionRequest) {
-    const timeout = AbortSignal.timeout(150_000);
-    const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
+    const signal = request.signal ?? AbortSignal.timeout(150_000);
     try {
       const response = await this.transport(chatCompletionsUrl(this.config.endpoint), {
         method: 'POST', redirect: 'error', signal,
@@ -86,7 +85,7 @@ export class OpenAICompatibleProvider implements Provider {
       return {model, usage};
     } catch (error) {
       request.signal?.throwIfAborted();
-      if (timeout.aborted) throw new Error('模型等候超时，请重试。');
+      if (signal.aborted) throw new Error('模型等候超时，请重试。');
       if (error instanceof TypeError) throw new Error('无法连接模型服务，请检查地址和网络。');
       throw error;
     }

@@ -1,4 +1,4 @@
-import type { Provider, Usage } from '@devrealm/ai';
+import { withTimeout, type Provider, type Usage } from '@devrealm/ai';
 import { GameError, narrativeSchema, type GenerationOptions, type NarrationInput, type Narrator } from '@devrealm/core';
 import { buildMessages } from '../context';
 import { turnMetadataInstructions } from '../prompts';
@@ -9,10 +9,14 @@ export class NarrativeGenerator implements Narrator {
 
   async generate(input: NarrationInput, options?: GenerationOptions) {
     const output = new TurnOutput(options?.onText);
-    const completion = await this.provider.complete({
+    const completion = await withTimeout(signal => this.provider.complete({
       messages: buildMessages(input),
-      signal: options?.signal,
-      onText: delta => output.append(delta),
+      signal,
+      onText: delta => {
+        if (!signal.aborted) output.append(delta);
+      },
+    }), {
+      signal: options?.signal, ms: 300_000, error: new Error('模型正文生成超时，请重试。'),
     });
 
     options?.signal?.throwIfAborted();
@@ -24,6 +28,7 @@ export class NarrativeGenerator implements Narrator {
     let proposal = metadata.proposal;
     let usage = completion.usage;
     if (!proposal) {
+      options?.onRepair?.();
       const repaired = await this.repairMetadata(input, body, options?.signal);
       proposal = repaired.proposal;
       usage = combineUsage(usage, repaired.usage);
@@ -36,10 +41,8 @@ export class NarrativeGenerator implements Narrator {
 
   private async repairMetadata(input: NarrationInput, body: string, signal?: AbortSignal) {
     let text = '';
-    const deadline = AbortSignal.timeout(25_000);
-    const repairSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
     try {
-      const completion = await this.provider.complete({
+      const completion = await withTimeout(repairSignal => this.provider.complete({
         messages: [
           {
             role:'system',
@@ -58,16 +61,17 @@ export class NarrativeGenerator implements Narrator {
         ],
         signal:repairSignal,
         onText: delta => {
+          if (repairSignal.aborted) return;
           text += delta;
           if (text.length > 16_000) throw incompleteTurn();
         },
+      }), {
+        signal, ms: 90_000, error: new GameError('invalid', '正文已生成，但补录回合记录超时，请重试。'),
       });
-      repairSignal.throwIfAborted();
       const {proposal} = readTurnMetadata(text);
       if (proposal) return {proposal, usage:completion.usage};
     } catch (error) {
       signal?.throwIfAborted();
-      if (deadline.aborted) throw new GameError('invalid', '正文已生成，补录回合记录超时，请重试。');
       if (error instanceof GameError) throw error;
       if (error instanceof Error) throw new GameError('invalid', '补录回合记录失败。' + error.message);
     }
