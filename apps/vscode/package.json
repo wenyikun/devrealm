@@ -1,8 +1,8 @@
 {
   "name": "devrealm-vscode",
   "displayName": "摸鱼仙途",
-  "publisher": "devrealm",
-  "description": "在 VS Code 侧栏游玩开放式修仙剧本《问道》。",
+  "publisher": "wenyikun",
+  "description": "在 VS Code 侧栏玩修仙互动小说《问道》。任选出身，自由行动，让 AI 接着写你的仙途。",
   "icon": "media/icon.png",
   "version": "0.1.0",
   "license": "UNLICENSED",

@@ -1,20 +1,39 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 160 160">
   <defs>
-    <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
-      <stop stop-color="#31574d"/>
-      <stop offset="1" stop-color="#111f1c"/>
+    <linearGradient id="night" x1="17" y1="1" x2="140" y2="163" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#315a50"/>
+      <stop offset=".58" stop-color="#17312d"/>
+      <stop offset="1" stop-color="#101e1c"/>
     </linearGradient>
-    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
-      <stop stop-color="#fff3d4"/>
-      <stop offset="1" stop-color="#d6ad70"/>
+    <linearGradient id="scale" x1="52" y1="61" x2="78" y2="113" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff1c9"/>
+      <stop offset=".68" stop-color="#f3c981"/>
+      <stop offset="1" stop-color="#d49857"/>
+    </linearGradient>
+    <linearGradient id="tail" x1="118" y1="70" x2="129" y2="105" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f8cf8b"/>
+      <stop offset="1" stop-color="#d88f53"/>
+    </linearGradient>
+    <linearGradient id="cushion" x1="65" y1="91" x2="74" y2="126" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#91d2b7"/>
+      <stop offset="1" stop-color="#438777"/>
     </linearGradient>
   </defs>
-  <rect x="3" y="3" width="58" height="58" rx="15" fill="url(#jade)"/>
-  <rect x="5.5" y="5.5" width="53" height="53" rx="12.5" fill="none" stroke="#e4c895" stroke-opacity=".32" stroke-width=".6"/>
-  <g transform="translate(8 8) scale(2)" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M2.75 12.5c3.4-5.1 8.65-5.8 12.75-2.05l5-2.85v9.8l-5-2.85c-4.1 3.75-9.35 3.05-12.75-2.05Z" stroke="url(#gold)"/>
-    <circle cx="7.5" cy="12" r=".9" fill="#fff3d4"/>
-    <path d="M15.75 2.75v3.5M14 4.5h3.5" stroke="#e4c895"/>
-    <path d="M5.5 20.25c1.45 0 1.65-.85 3.1-.85s1.65.85 3.1.85 1.65-.85 3.1-.85 1.65.85 3.1.85" stroke="#a4d8c3"/>
-  </g>
+
+  <rect x="2" y="2" width="156" height="156" rx="38" fill="url(#night)"/>
+  <rect x="7.5" y="7.5" width="145" height="145" rx="33" fill="none" stroke="#b1d8be" stroke-opacity=".19"/>
+  <ellipse cx="78" cy="123" rx="49" ry="10" fill="#091a16" opacity=".58"/>
+  <path d="M33 98c14-6 29-4 47-6 16-2 27-2 38 2 11 4 15 13 8 21-8 11-68 16-91 5-13-6-11-16-2-22Z" fill="url(#cushion)" stroke="#143b34" stroke-width="2.5"/>
+  <path d="M33 112c12 9 59 11 83 1" fill="none" stroke="#c9e9d5" stroke-opacity=".55" stroke-width="1.6" stroke-linecap="round"/>
+
+  <path d="M99 82c12 1 20-4 27-11 5-5 9-5 10-1 1 5-3 12-7 17 6 5 10 11 7 15-2 4-8 0-11-2-8-5-15-7-26-6Z" fill="url(#tail)" stroke="#805232" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M58 66c6-9 17-13 25-9 4 3 5 8 6 14Z" fill="#e0a369" stroke="#805232" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M28 84c2-12 16-22 33-23 21-2 34 8 49 18 5 4 6 9 0 14-15 12-45 20-68 11-10-4-16-11-14-20Z" fill="url(#scale)" stroke="#805232" stroke-width="2.5"/>
+  <path d="M36 77c6-7 17-12 29-11" fill="none" stroke="#fff4d4" stroke-opacity=".75" stroke-width="2" stroke-linecap="round"/>
+  <path d="M41 82q6 7 12 0M30 91q3 3 7 1" fill="none" stroke="#654234" stroke-width="2.6" stroke-linecap="round"/>
+  <ellipse cx="57" cy="92" rx="4.5" ry="2.8" fill="#cf775a" opacity=".58"/>
+  <path d="M70 88c8-4 15-3 21 1-6 7-13 10-20 7-4-2-4-6-1-8Z" fill="#e5a469" stroke="#b37d4c" stroke-width="1.5"/>
+
+  <path d="M93 51h11l-11 11h11" fill="none" stroke="#a8dbbd" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M111 32h15l-15 15h15" fill="none" stroke="#ffe0a0" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
