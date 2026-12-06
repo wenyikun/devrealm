@@ -12,7 +12,7 @@ export const turnMetadataInstructions = [
   'scene 必须含 location、endTime、present，分别记录正文结束时的地点、时刻和在场人物姓名，无人在场用 []。endTime 的格式为 {"day":1,"hour":8,"minute":30}。day 使用与开场时刻相同的日序，跨过午夜时递增。hour 为 0 到 23，minute 为 0 到 59，均填整数。经过时间由程序从开场和收场时刻计算。',
   '根据完整正文重建当前故事的时间线。只把主角所在世界中本轮确实经过的时间计入 endTime，包括正文略过但已发生的过程。回忆、转述、计划、假设与异时空经历中的时长，只有实际推动了该世界的时钟才计入。时长没有明示时，结合行动、环境变化以及开场时刻合理估计；时间确实没有推进时才沿用开场的时刻。',
   '可选 title：换场或转折时的短标题。可选 realm：主角本回合真实突破时才填写新境界，如「炼气一层」，单回合最多晋升一小阶。',
-  '每条 fact 含 id（小写英文字母开头，只用小写英文字母、数字和连字符）、statement（具体事实）、about（关联人物、地点或物件名称数组）、kind（observed 或 reported），省略 sourceTurn。事实应来自正文。复用已知事实的 ID 时保留原陈述。',
+  'facts 只记录本回合新增的事实，不要重复提交或改写已知事实。每条 fact 含 id（小写英文字母开头，只用小写英文字母、数字和连字符，建议带回合号如 t12-xxx 以免撞号）、statement（具体事实）、about（关联人物、地点或物件名称数组）、kind（observed 或 reported），省略 sourceTurn。事实应来自正文。',
   '可选 recap：用一两句记下主角本回合所见所做的要事。若是听闻，应明确来源。可选 story：只提交本回合确实发生的持久变动，未变化的字段及空数组省略。各条 id 沿用已有标识或用小写英文字母开头的小写字母、数字、连字符。回合编号由程序记录，省略 sourceTurn、updatedTurn、plantedTurn、closedTurn。',
   'story.characters（最多 6 条）：新重要人物写 {id,name,identity,demeanor?,goal,situation,topics,secret?}，identity 记录固定身份来历，demeanor 简写性情与说话习惯（如称谓、语速、谈事方式，避免机械口头禅，平时保持稳定，仅在大变故后微调），goal 是个人目标，situation 是当前处境，topics 是检索词，secret 是可选私密信息。已有角色只写 id 和发生变化的字段，保留姓名及身份来历。路人可只出现在 scene.present。',
   'story.experiences（最多 6 条）：写 {id,characterIds,topics,statement,visibility,significance,playerInvolved}。characterIds 至少填一位知道此事的档案人物。无此类人物时省略该经历。visibility 为 observed（主角亲历）、reported（主角仅听闻）或 hidden（主角不知情），significance 为 ordinary 或 lasting，playerInvolved 为主角是否参与。新经历用含当前回合号的新 ID，写清谁做了什么。旧经历可在关系的 basis 中直接引用。',

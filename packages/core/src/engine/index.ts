@@ -21,11 +21,12 @@ export class GameEngine {
     const opening = this.world.opening(cleanProfile);
     const seeds = this.unrecordedCast(opening.state);
     const state = this.withCast(opening.state, seeds, 0);
+    const memory = narrationMemory(state, [], null);
     const output = opening.narrative ?? await this.narrator.generate({
       lore: this.world.lore, worldRules: this.world.rules, state,
-      ...narrationMemory(state, [], null), action: null,
+      ...memory, action: null,
     }, options);
-    const result = settle(opening.state, output, 0, seeds);
+    const result = settle(opening.state, output, 0, seeds, memory.facts.map(fact => fact.id));
     const now = Date.now();
     const turn: Turn = {
       number: 0, action: null, title: result.narrative.title, body: result.narrative.body,
@@ -68,11 +69,12 @@ export class GameEngine {
     const number = latest.number + 1;
     const seeds = this.unrecordedCast(save.state);
     const state = this.withCast(save.state, seeds, number);
+    const memory = narrationMemory(state, save.turns, text);
     const output = await this.narrator.generate({
       lore: this.world.lore, worldRules: this.world.rules, state,
-      ...narrationMemory(state, save.turns, text), action: text,
+      ...memory, action: text,
     }, options);
-    const result = settle(save.state, output, number, seeds);
+    const result = settle(save.state, output, number, seeds, memory.facts.map(fact => fact.id));
     const now = Math.max(Date.now(), save.updatedAt);
     const turn: Turn = {
       number, action: { request: action, text }, title: result.narrative.title, body: result.narrative.body,

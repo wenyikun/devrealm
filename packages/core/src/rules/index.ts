@@ -4,24 +4,47 @@ import { applyStory, normalizeExperienceChanges } from './story';
 
 export { GameError } from './error';
 
-export function settle(state: WorldState, raw: Narrative, number: number, seeds: CharacterProfile[] = []) {
+export function settle(
+  state: WorldState,
+  raw: Narrative,
+  number: number,
+  seeds: CharacterProfile[] = [],
+  visibleFactIds?: Iterable<string>,
+) {
   const validated = narrativeSchema.safeParse(raw);
   if (!validated.success) throw new GameError('invalid', '这段续写的格式不完整，请重试。');
   const narrative = validated.data;
 
-  const known = new Map(state.facts.map(fact => [fact.id, fact]));
+  const historical = new Map(state.facts.map(fact => [fact.id, fact]));
+  const visible = visibleFactIds ? new Set(visibleFactIds) : undefined;
+  const known = new Map(historical);
+  const usedIds = new Set([...known.keys(), ...narrative.facts.map(fact => fact.id)]);
   const facts: WorldState['facts'] = [];
   for (const proposal of narrative.facts) {
     const existing = known.get(proposal.id);
     if (existing) {
-      if (existing.statement !== proposal.statement || existing.kind !== proposal.kind) {
-        throw new GameError('invalid', '这段续写与已经发生的事冲突，请重试。');
+      if (existing.statement === proposal.statement && existing.kind === proposal.kind) continue;
+      if ([...known.values()].some(fact => fact.statement === proposal.statement && fact.kind === proposal.kind)) continue;
+      const inHistory = historical.has(proposal.id);
+      const blindCollision = inHistory && visible !== undefined && !visible.has(proposal.id);
+      const confirmedHearsay = existing.kind === 'reported' && proposal.kind === 'observed';
+      if (!inHistory || blindCollision || confirmedHearsay) {
+        const id = allocateFactId(proposal.id, number, usedIds);
+        const fact = { ...proposal, id, sourceTurn: number };
+        known.set(id, fact);
+        facts.push(fact);
+        continue;
       }
-      continue;
+      const snippet = existing.statement.length > 80 ? `${existing.statement.slice(0, 80)}…` : existing.statement;
+      throw new GameError(
+        'invalid',
+        `这段续写与已经发生的事冲突（事实 ${proposal.id} 已记录为「${snippet}」，不能改写，新事实请使用新 ID），请重试。`,
+      );
     }
     if ([...known.values()].some(fact => fact.statement === proposal.statement && fact.kind === proposal.kind)) continue;
     const fact = { ...proposal, sourceTurn: number };
     known.set(fact.id, fact);
+    usedIds.add(fact.id);
     facts.push(fact);
   }
 
@@ -111,6 +134,19 @@ export function assertSaveHistory(save: GameSave) {
     || JSON.stringify(save.state.story) !== JSON.stringify(story)
     || JSON.stringify(save.state.scene) !== JSON.stringify(last.changes.scene)
     || JSON.stringify(save.state.facts) !== JSON.stringify([...facts.values()])) invalidHistory();
+}
+
+function allocateFactId(baseId: string, turn: number, usedIds: Set<string>) {
+  const suffixBase = `-t${turn}`;
+  const stem = baseId.slice(0, Math.max(1, 64 - suffixBase.length - 4)).replace(/-+$/g, '') || 'fact';
+  let candidate = `${stem}${suffixBase}`;
+  for (let sequence = 2; usedIds.has(candidate); sequence++) {
+    const suffix = `${suffixBase}-${sequence}`;
+    const shortStem = baseId.slice(0, Math.max(1, 64 - suffix.length)).replace(/-+$/g, '') || 'fact';
+    candidate = `${shortStem}${suffix}`;
+  }
+  usedIds.add(candidate);
+  return candidate;
 }
 
 function invalidHistory(): never {

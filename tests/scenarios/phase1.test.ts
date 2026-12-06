@@ -71,7 +71,7 @@ describe('阶段 1 叙事与存档', () => {
     await expect(setup(() => frame(initial.state.scene.minute, '柴房里根本没有断剑。',{
       scene:{location:initial.state.scene.location,elapsedMinutes:0,present:[]}, options:[],
       facts:[{id:'fallen-sword-jade',statement:'柴房里只掉下一块普通石头。',about:['断剑'],kind:'observed'}],
-    })).submitAction(saveId,0,request)).rejects.toThrow('冲突');
+    })).submitAction(saveId,0,request)).rejects.toThrow(/冲突.*fallen-sword-jade/);
     await expect(setup(() => frame(initial.state.scene.minute, '陆长生一夜直接筑基。',{
       scene:{location:initial.state.scene.location,elapsedMinutes:60,present:[]}, options:[],
       facts:[], realm:'筑基初期',
@@ -154,5 +154,45 @@ describe('阶段 1 叙事与存档', () => {
     expect(saved.state.player.realm).toBe('炼气一层');
     expect(saved.turns[1].changes.realm).toBe('炼气一层');
     expect((await setup().loadGame(saveId))?.state.player.realm).toBe('炼气一层');
+  });
+
+  it('同回合重名、听闻转亲历和视野外旧事实撞号会自动分配新 ID，不误报冲突', async () => {
+    const initial = await setup().startGame(saveId, profile);
+    const scene = {location: initial.state.scene.location, elapsedMinutes: 5, present: []};
+    const turn1 = await setup(() => frame(initial.state.scene.minute, '陆长生在路口听说北渡有异光，又记下两件事。', {
+      scene, options: [],
+      facts: [
+        {id: 'market-clue', statement: '药铺掌柜近日急收止血草。', about: ['药铺'], kind: 'observed'},
+        {id: 'market-clue', statement: '村口渡船亥时后不再摆渡。', about: ['渡船'], kind: 'observed'},
+        {id: 'north-light', statement: '有人传言北渡夜里泛起青光。', about: ['北渡'], kind: 'reported'},
+      ],
+    })).submitAction(saveId, 0, free('到村口打听消息'));
+    expect(turn1.turns[1].changes.facts.map(fact => fact.id)).toEqual(['market-clue', 'market-clue-t1', 'north-light']);
+
+    const turn2 = await setup(() => frame(turn1.state.scene.minute, '陆长生亲眼看见北渡水面上浮起一道青光。', {
+      scene, options: [],
+      facts: [
+        {id: 'north-light', statement: '陆长生亲眼看见北渡水面上浮起青光。', about: ['北渡'], kind: 'observed'},
+      ],
+    })).submitAction(saveId, 1, free('夜探北渡'));
+    expect(turn2.turns[2].changes.facts.map(fact => fact.id)).toEqual(['north-light-t2']);
+
+    let current = turn2;
+    for (let round = 3; round <= 23; round++) {
+      current = await setup(messages => frame(currentMinute(messages[1].content), `第 ${round} 回巡查河滩。`, {
+        scene: {location: '赤水河滩', elapsedMinutes: 5, present: []}, options: [],
+        facts: [{id: `patrol-${round}`, statement: `第 ${round} 回巡查河滩未见异常。`, about: ['赤水河滩'], kind: 'observed'}],
+      })).submitAction(saveId, current.revision, free('巡查赤水河滩'));
+    }
+
+    const collided = await setup(messages => {
+      expect(messages[1].content).not.toContain('[market-clue]');
+      return frame(currentMinute(messages[1].content), '陆长生在河滩边又打听到一则新市价。', {
+        scene: {location: '赤水河滩', elapsedMinutes: 5, present: []}, options: [],
+        facts: [{id: 'market-clue', statement: '河滩坊市的下品符纸涨价了两成。', about: ['符纸'], kind: 'observed'}],
+      });
+    }).submitAction(saveId, current.revision, free('顺路问问河滩坊市行情'));
+    expect(collided.turns.at(-1)?.changes.facts.map(fact => fact.id)).toEqual(['market-clue-t24']);
+    expect(await setup().loadGame(saveId)).toEqual(collided);
   });
 });

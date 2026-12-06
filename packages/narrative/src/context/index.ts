@@ -70,7 +70,7 @@ export function buildMessages(input: NarrationInput): Message[] {
     `【世界规则】\n${input.worldRules}`,
     `【主角状态】\n${profileLines.join('\n')}`,
     `【当前场景】\n地点：${location}\n时间：${formatSceneTime(minute)}\n在场人物：${present.length ? present.join('、') : '独自一人'}`,
-    `【已知事实（不得违背；复用 ID 时保留原陈述）】\n${factLines.join('\n')}`,
+    `【已知事实（不得违背；无需重复提交，新事实请用新 ID）】\n${factLines.join('\n')}`,
     ...storySections,
     `【近期剧情】\n${recentBlocks.join('\n\n')}`,
     `【本回合主角行动】\n${input.action ?? '（开篇）'}`,
