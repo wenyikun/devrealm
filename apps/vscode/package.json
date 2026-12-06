@@ -1,6 +1,6 @@
 {
-  "name": "devrealm-vscode",
-  "displayName": "摸鱼仙途",
+  "name": "moyu-xiantu",
+  "displayName": "摸鱼仙途 · 问道",
   "publisher": "wenyikun",
   "description": "在 VS Code 侧栏玩修仙互动小说《问道》。任选出身，自由行动，让 AI 接着写你的仙途。",
   "icon": "media/icon.png",
