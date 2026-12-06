@@ -10,10 +10,17 @@ export type NarrationInput = {
   memory?: StoryContext;
   action: string | null;
 };
+export type NarrationDraft = {
+  body: string;
+  metadata?: string;
+  model: NonNullable<Narrative['model']>;
+};
 export type GenerationOptions = {
   signal?: AbortSignal;
   onText?: (delta: string) => void;
   onRepair?: () => void;
+  onDraft?: (draft: NarrationDraft) => void;
+  retry?: {draft: NarrationDraft; reason: string};
 };
 export interface Narrator {
   generate(input: NarrationInput, options?: GenerationOptions): Promise<Narrative>;

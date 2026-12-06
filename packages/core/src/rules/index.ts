@@ -1,6 +1,6 @@
 import { narrativeSchema, REALMS, sceneSchema, type CharacterProfile, type GameSave, type Narrative, type Realm, type StoryState, type Turn, type WorldState } from '../state';
 import { GameError } from './error';
-import { applyStory } from './story';
+import { applyStory, normalizeExperienceChanges } from './story';
 
 export { GameError } from './error';
 
@@ -42,8 +42,12 @@ export function settle(state: WorldState, raw: Narrative, number: number, seeds:
     realmChange = narrative.realm;
   }
 
-  const options = [...new Set(narrative.options)].map((text, index) => ({id: number + ':' + (index + 1), text}));
-  const storyChanges = {...narrative.story, ...(seeds.length ? {seedCharacters: seeds} : {})};
+  const options = narrative.options.length
+    ? numberedOptions(number, narrative.options)
+    : fallbackOptions(number, checkedScene.data.present, state.player.profile.name);
+  const storyChanges = normalizeExperienceChanges(state.story, {
+    ...narrative.story, ...(seeds.length ? {seedCharacters: seeds} : {}),
+  }, number);
   const story = applyStory(state.story, storyChanges, number);
   return {
     narrative,
@@ -56,6 +60,22 @@ export function settle(state: WorldState, raw: Narrative, number: number, seeds:
       ...(narrative.recap ? {recap: narrative.recap} : {}),
     },
   };
+}
+
+export function availableOptions(turn: Turn, playerName: string) {
+  return turn.options.length ? turn.options : fallbackOptions(turn.number, turn.changes.scene.present, playerName);
+}
+
+function fallbackOptions(number: number, present: string[], playerName: string) {
+  const other = present.find(name => name !== playerName);
+  return numberedOptions(number, [
+    '顺着眼下的打算继续，推进到下一件要紧的事',
+    other ? `先与${other}交涉，看看能否得到援手或线索` : '暂缓原计划，先在附近找别的线索或去路',
+  ]);
+}
+
+function numberedOptions(number: number, texts: string[]): Turn['options'] {
+  return [...new Set(texts)].map((text, index) => ({id: number + ':' + (index + 1), text}));
 }
 
 export function assertSaveHistory(save: GameSave) {

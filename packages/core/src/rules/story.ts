@@ -2,6 +2,50 @@ import { characterProfileSchema, type StoryChanges, type StoryState } from '../s
 import { GameError } from './error';
 
 const playerId = 'player';
+type Experience = NonNullable<StoryChanges['experiences']>[number];
+
+export function normalizeExperienceChanges(previous: StoryState | undefined, changes: StoryChanges, turn: number): StoryChanges {
+  const {experiences, relationships, ...other} = changes;
+  if (!experiences?.length || hasDuplicates(experiences.map(entry => entry.id))) return changes;
+
+  const known = new Map(previous?.experiences.map(entry => [entry.id, entry]));
+  const usedIds = new Set([...known.keys(), ...experiences.map(entry => entry.id)]);
+  const accepted: Experience[] = [];
+  const omitted = new Set<string>();
+  const renamed = new Map<string, Experience>();
+  let sequence = 0;
+
+  for (const entry of experiences) {
+    const prior = known.get(entry.id);
+    if (!entry.characterIds.length) {
+      if (!prior) omitted.add(entry.id);
+      continue;
+    }
+    if (!prior) {
+      accepted.push(entry);
+      continue;
+    }
+    const {sourceTurn: _, ...recorded} = prior;
+    if (JSON.stringify(recorded) === JSON.stringify(entry)) continue;
+
+    let id: string;
+    do { id = `experience-${turn}-${++sequence}`; } while (usedIds.has(id));
+    const replacement = {...entry, id};
+    accepted.push(replacement);
+    renamed.set(entry.id, replacement);
+  }
+
+  const linked = relationships?.filter(entry => !omitted.has(entry.basis)).map(entry => {
+    const replacement = renamed.get(entry.basis);
+    return replacement && supportsRelationship(replacement, [entry.from, entry.to])
+      ? {...entry, basis:replacement.id} : entry;
+  });
+  return {
+    ...other,
+    ...(accepted.length ? {experiences:accepted} : {}),
+    ...(linked?.length ? {relationships:linked} : {}),
+  };
+}
 
 export function applyStory(previous: StoryState | undefined, changes: StoryChanges | undefined, turn: number) {
   if (!changes || !Object.keys(changes).length) return previous;
@@ -49,8 +93,7 @@ export function applyStory(previous: StoryState | undefined, changes: StoryChang
     const participants = [entry.from, entry.to];
     checkCharacterIds(participants.filter(id => id !== playerId));
     const basis = experiences.get(entry.basis);
-    if (!basis || entry.from === playerId || entry.from === entry.to || basis.visibility === 'reported'
-      || participants.some(id => id === playerId ? !basis.playerInvolved : !basis.characterIds.includes(id))) {
+    if (!basis || entry.from === playerId || entry.from === entry.to || !supportsRelationship(basis, participants)) {
       invalid('人物关系变化缺少当事人的确切经历');
     }
     const key = relationKey(entry);
@@ -95,6 +138,11 @@ export function applyStory(previous: StoryState | undefined, changes: StoryChang
 
 function relationKey(entry: {from: string; to: string}) {
   return `${entry.from}:${entry.to}`;
+}
+
+function supportsRelationship(experience: Experience, participants: string[]) {
+  return experience.visibility !== 'reported'
+    && participants.every(id => id === playerId ? experience.playerInvolved : experience.characterIds.includes(id));
 }
 
 function hasDuplicates(ids: string[]) {

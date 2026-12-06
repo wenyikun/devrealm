@@ -2,6 +2,8 @@ import type { Message } from '@devrealm/ai';
 import type { NarrationInput } from '@devrealm/core';
 import { narratorPrompt } from '../prompts';
 
+export const protagonistGender = '男';
+
 const ORIGIN_LABELS = {
   village: '山村少年',
   clan: '没落世家',
@@ -10,7 +12,7 @@ const ORIGIN_LABELS = {
   custom: '自定义出身',
 } as const;
 
-function formatSceneTime(minute: number) {
+export function formatSceneTime(minute: number) {
   const day = Math.floor(minute / 1440) + 1;
   const hour = String(Math.floor((minute % 1440) / 60)).padStart(2, '0');
   const min = String(minute % 60).padStart(2, '0');
@@ -23,6 +25,7 @@ export function buildMessages(input: NarrationInput): Message[] {
 
   const profileLines = [
     `姓名：${profile.name}${profile.address ? `（称谓：${profile.address}）` : ''}`,
+    `性别：${protagonistGender}`,
     `当前境界：${realm}`,
     `出身：${ORIGIN_LABELS[profile.origin]}${profile.background ? ` — ${profile.background}` : ''}`,
   ];
@@ -47,7 +50,7 @@ export function buildMessages(input: NarrationInput): Message[] {
 
   const requestLine = input.action === null
     ? '根据主角出身写出凡人流修仙开篇：第一幕便让主角直面仙凡之隔与真实修仙异象（灵气、法器、修士或宗门手段），并给出一个机遇与凶险并存的真实抉择。'
-    : '承接主角本回合行动，写清关键经过和眼前后果，在适合主角决定下一步时收束。';
+    : '承接主角本回合行动：无变数的过渡一笔带过并推进时间，将本轮意图推至明确结果或新变数后再收束；篇幅保持克制，给出的行动建议须能实质推进局面。';
 
   const memory = input.memory;
   const storySections = memory ? [

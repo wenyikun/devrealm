@@ -115,6 +115,10 @@ body.vscode-light .hero { border-bottom: 1px solid var(--line); }
   display: block; width: 100%; margin-top: 6px; min-height: 36px; padding: 7px 9px;
   border: 1px solid var(--line); border-radius: 4px; background-color: var(--surface); color: var(--ink);
 }
+.name-input-row { display: flex; gap: 8px; margin-top: 6px; }
+.name-input-row input { min-width: 0; margin-top: 0; }
+.name-input-row .secondary { flex: none; width: 36px; min-height: 36px; padding: 0; }
+.name-input-row .icon { width: 18px; height: 18px; }
 textarea { min-width: 0; overflow-wrap: anywhere; }
 textarea::placeholder, input::placeholder { color: var(--muted); }
 .origin-list { display: grid; gap: 7px; min-width: 0; border: 0; padding: 0; margin: 0; }

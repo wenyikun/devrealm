@@ -12,12 +12,16 @@ const origins = [
   ['custom','自定义出身',''],
 ] as const;
 
+const surnames = ['陆','林','顾','沈','苏','叶','许','江','宋','谢','周','温','白','夏','裴','柳','黎','程','何','方'];
+const givenNames = ['承钧','仲衡','伯川','景行','怀远','修远','彦章','敬之','绍成','廷桓','凌岳','闻铮',
+  '天佑','长风','砺锋','玄策','子谦','元朔','宗岳','明峥','剑秋','云岳','川','岳','铮','桓','嵩','毅','钧'];
+const randomNames = surnames.flatMap(surname => givenNames.map(givenName => surname + givenName));
+
 export function Create() {
   const {pending,retry,notice} = useReader();
   const carry = pending?.request ?? retry;
   const preserved = carry?.type === 'start' ? carry.profile : undefined;
   const [name,setName] = useState(preserved?.name ?? '');
-  const [address,setAddress] = useState(preserved?.address ?? '');
   const [origin,setOrigin] = useState<Profile['origin']>(preserved?.origin ?? 'village');
   const [background,setBackground] = useState(preserved?.background ?? '');
   const [error,setError] = useState('');
@@ -27,12 +31,18 @@ export function Create() {
     if (pending?.draft) draftEnd.current?.scrollIntoView({block: 'nearest'});
   }, [pending?.draft]);
 
+  function randomizeName() {
+    const candidates = randomNames.filter(candidate => candidate !== name.trim());
+    setName(candidates[Math.floor(Math.random() * candidates.length)]);
+    setError('');
+  }
+
   function start(event: FormEvent) {
     event.preventDefault();
-    const result = profileSchema.safeParse({name,address,origin,background:origin === 'custom' ? background : ''});
+    const result = profileSchema.safeParse({name,address:'',origin,background:origin === 'custom' ? background : ''});
     if (!result.success) { setError(!name.trim() ? '请输入姓名。' : '请输入自定义出身。'); return; }
     setError('');
-    const request = retry?.type === 'start' && JSON.stringify(retry.profile) === JSON.stringify(result.data)
+    const request = retry?.type === 'start' && JSON.stringify({...retry.profile, address:''}) === JSON.stringify(result.data)
       ? retry : {type:'start' as const,id:crypto.randomUUID(),profile:result.data};
     submit(request);
   }
@@ -44,13 +54,16 @@ export function Create() {
         <h1>你从何处而来？</h1>
         <form onSubmit={start}>
           <fieldset disabled={!!pending} className="form-fields">
-            <label>姓名
-              <input value={name} placeholder="陆长生" maxLength={36} required
-                onChange={event => { setName(event.target.value); setError(''); }} />
-            </label>
-            <label>称谓 <small>选填</small>
-              <input value={address} placeholder="少侠、姑娘……" maxLength={18} onChange={event => setAddress(event.target.value)} />
-            </label>
+            <div>
+              <label htmlFor="character-name">姓名</label>
+              <div className="name-input-row">
+                <input id="character-name" value={name} placeholder="陆长生" maxLength={36} required
+                  onChange={event => { setName(event.target.value); setError(''); }} />
+                <button type="button" className="secondary" aria-label="随机姓名" title="随机姓名" onClick={randomizeName}>
+                  <Icon name="dice" />
+                </button>
+              </div>
+            </div>
             <fieldset className="origin-list"><legend>出身</legend>
               {origins.map(([id,title,description]) => <label key={id} className={'origin ' + (origin === id ? 'selected' : '')}>
                 <input type="radio" name="origin" value={id} checked={origin === id} onChange={() => setOrigin(id)} />

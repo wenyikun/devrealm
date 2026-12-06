@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import type { ExtensionContext } from 'vscode';
+import type { GameSave } from '@devrealm/core';
+import { xianxia } from '@devrealm/world-xianxia';
 import { Copilot } from '../../apps/vscode/extension/src/copilot';
 import { Session } from '../../apps/vscode/extension/src/session';
 import { SettingsStore } from '../../apps/vscode/extension/src/settings';
@@ -10,7 +13,7 @@ import type { ClientMessage, ViewMessage } from '../../apps/vscode/protocol';
 import { copilotApi } from '../fixtures/copilot-api';
 import { frame } from '../fixtures/chronicle';
 
-it('侧栏可选择和测试 Copilot、续写、取消重试并在重启后继续', async () => {
+it('侧栏重试沿用校验失败的正文，并在重启后从空选项继续', async () => {
   const path = await mkdtemp(tmpdir() + '/devrealm-sidebar-');
   const persisted = new Map<string,unknown>([['ai.settings.v1',{provider:'demo',endpoint:'',model:'',usage:false}]]);
   const secrets = new Map();
@@ -19,8 +22,10 @@ it('侧栏可选择和测试 Copilot、续写、取消重试并在重启后继�
     globalState: {get:(key:string) => persisted.get(key),update:async (key:string,value:unknown) => {persisted.set(key,value);}},
     secrets: {get:async (key:string) => secrets.get(key),store:async (key:string,value:string) => {secrets.set(key,value);}},
   } as unknown as ExtensionContext;
+  const profile = {name:'陆长生',address:'',origin:'village',background:''} as const;
+  const startMinute = xianxia.opening(profile).state.scene.minute;
   const body = '陆长生低头端详，陶碗里放着半片折断的芦苇。';
-  const turn = frame(body,{
+  const turn = frame(startMinute, body,{
     scene:{location:'青石村 · 陆家旧院',elapsedMinutes:1,present:['孟七']},
     options:['仔细看碗里有什么'],facts:[],
     story:{
@@ -65,7 +70,7 @@ it('侧栏可选择和测试 Copilot、续写、取消重试并在重启后继�
     await send({type:'settings',operation:'test',settings});
     expect(view.at(-1)).toMatchObject({type:'settings',operation:'test',message:'连接成功。'});
     const id = randomUUID();
-    await send({type:'start',id,profile:{name:'陆长生',address:'',origin:'village',background:''}});
+    await send({type:'start',id,profile});
     expect(view.at(-1)).toMatchObject({type:'game',game:{id,revision:0}});
     const action = {id:randomUUID(),input:{kind:'option',optionId:'0:1'}} as const;
     const request = {type:'act',saveId:id,revision:0,action} as const;
@@ -95,18 +100,20 @@ it('侧栏可选择和测试 Copilot、续写、取消重试并在重启后继�
       vi.useRealTimers();
     }
 
-    const partialTurn = turn.replace('"elapsedMinutes":1,', '');
-    sendRequest
-      .mockImplementationOnce(async () => ({
-        async *text() {
-          yield partialTurn.slice(0,10);
-          yield partialTurn.slice(10);
-        },
-      }))
-      .mockImplementationOnce(async () => ({
-        async *text() { yield '{"scene":{"elapsedMinutes":1}}'; },
-      }));
+    const invalidTurn = turn.replace('"characterIds":["meng-qi"]', '"characterIds":["lu-changsheng","meng-qi"]');
+    sendRequest.mockImplementationOnce(async () => ({
+      async *text() { yield invalidTurn; },
+    }));
     await send(request);
+    expect(view.at(-1)).toMatchObject({type:'failed',request,message:expect.stringContaining('关联的人物')});
+    const callsBeforeRetry = sendRequest.mock.calls.length;
+    const {story:{experiences}} = JSON.parse(turn.split('\n').at(-1)!);
+    sendRequest.mockImplementationOnce(async () => ({
+      async *text() { yield JSON.stringify({story:{experiences}}); },
+    }));
+    await send(request);
+    expect(view.findLast(event => event.type === 'started')).toMatchObject({pending:{request,draft:body,repairing:true}});
+    expect(sendRequest.mock.calls).toHaveLength(callsBeforeRetry + 1);
     expect(view.filter(event => event.type === 'repairing')).toHaveLength(1);
     const completed = view.at(-1);
     expect(completed).toMatchObject({type:'game',game:{id,revision:1}});
@@ -131,6 +138,40 @@ it('侧栏可选择和测试 Copilot、续写、取消重试并在重启后继�
     });
     const initView = view.at(-1);
     if (initView?.type === 'init') expect(initView.game?.notes.length).toBeGreaterThan(0);
+
+    const savePath = join(path, 'phase1', 'saves', `${id}.json`);
+    const legacy: GameSave = JSON.parse(await readFile(savePath, 'utf8'));
+    legacy.turns[1].options = [];
+    const legacyJson = JSON.stringify(legacy);
+    await writeFile(savePath, legacyJson);
+    await send({type:'load',id});
+    const loaded = view.at(-1);
+    if (loaded?.type !== 'game') throw new Error('旧存档加载失败');
+    const recovered = loaded.game.turns[1].options;
+    expect(recovered.map(option => option.id)).toEqual(['1:1','1:2']);
+    expect(recovered[1].text).toContain('孟七');
+    expect(await readFile(savePath, 'utf8')).toBe(legacyJson);
+
+    const nextBody = '陆长生放下陶碗，独自沿石阶往村口走去。';
+    const repairedOptions = ['沿村口石阶下山，往赤水渡口去', '去村口茶棚打听陶碗的来历'];
+    sendRequest
+      .mockImplementationOnce(async () => ({
+        async *text() {
+          yield frame(legacy.state.scene.minute, nextBody, {scene:{location:'青石村 · 村口', elapsedMinutes:5, present:['陆长生']}, facts:[], options:[]});
+        },
+      }))
+      .mockImplementationOnce(async () => ({
+        async *text() { yield JSON.stringify({options:repairedOptions}); },
+      }));
+    const callsBefore = sendRequest.mock.calls.length;
+    await send({type:'act', saveId:id, revision:1, action:{id:randomUUID(), input:{kind:'option', optionId:recovered[0].id}}});
+    expect(view.at(-1)).toMatchObject({type:'game',game:{revision:2,turns:[
+      expect.anything(), expect.anything(), expect.objectContaining({body:nextBody, action:recovered[0].text}),
+    ]}});
+    const next: GameSave = JSON.parse(await readFile(savePath, 'utf8'));
+    expect(next.turns[2].options).toEqual(repairedOptions.map((text, index) => ({id:`2:${index + 1}`, text})));
+    expect(view.filter(event => event.type === 'repairing')).toHaveLength(2);
+    expect(sendRequest.mock.calls).toHaveLength(callsBefore + 2);
     await send({type:'deleteSave',id});
     expect(view.at(-1)).toMatchObject({type:'saves',saves:[]});
     session.dispose();

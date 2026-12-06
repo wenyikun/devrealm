@@ -1,6 +1,6 @@
 import type { GenerationOptions, Narrator, SaveStore, WorldDefinition } from '../ports';
 import { narrationMemory } from '../memory';
-import { GameError, settle } from '../rules';
+import { availableOptions, GameError, settle } from '../rules';
 import { applyStory } from '../rules/story';
 import { actionSchema, profileSchema, uuid, type CharacterProfile, type GameSave, type PlayerAction, type Profile, type Turn, type WorldState } from '../state';
 
@@ -60,7 +60,8 @@ export class GameEngine {
     if (save.revision !== expectedRevision) throw new GameError('conflict', '存档已有新进展，请重新确认行动。');
     const latest = save.turns[save.revision];
     const input = action.input;
-    const text = input.kind === 'free' ? input.text : latest.options.find(option => option.id === input.optionId)?.text;
+    const text = input.kind === 'free' ? input.text
+      : availableOptions(latest, save.state.player.profile.name).find(option => option.id === input.optionId)?.text;
     if (!text) throw new GameError('invalid', '这条行动建议已经失效。');
 
     options?.signal?.throwIfAborted();

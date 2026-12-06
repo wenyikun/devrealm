@@ -1,7 +1,7 @@
 import type { ExtensionContext } from 'vscode';
 import { join } from 'node:path';
 import { withTimeout } from '@devrealm/ai';
-import { GameEngine, GameError, type GameSave } from '@devrealm/core';
+import { availableOptions, GameEngine, GameError, type GameSave, type NarrationDraft } from '@devrealm/core';
 import { NarrativeGenerator } from '@devrealm/narrative';
 import { JsonSaveStore } from '@devrealm/storage';
 import { xianxia } from '@devrealm/world-xianxia';
@@ -17,6 +17,7 @@ export class Session {
   private game?: GameSave;
   private pending?: Pending & {controller: AbortController};
   private lastFailure?: Extract<ViewMessage, {type:'failed'|'cancelled'}>;
+  private retryDraft?: {request: Generation; draft: NarrationDraft; reason: string};
   private ready?: Promise<void>;
   private loading = false;
   private testingSettings = false;
@@ -38,6 +39,7 @@ export class Session {
           if (!this.pending && !this.loading) {
             this.game = undefined;
             this.lastFailure = undefined;
+            this.retryDraft = undefined;
             await this.context.globalState.update(readingKey, undefined);
           }
           return;
@@ -95,6 +97,7 @@ export class Session {
     if (this.pending || this.loading) return;
     this.loading = true;
     this.lastFailure = undefined;
+    this.retryDraft = undefined;
     try {
       const save = await this.saves.load(id);
       if (!save) throw new GameError('missing','找不到这份存档。');
@@ -110,6 +113,7 @@ export class Session {
       if (this.game?.id === id) {
         this.game = undefined;
         this.lastFailure = undefined;
+        this.retryDraft = undefined;
       }
       if (this.context.globalState.get<string>(readingKey) === id) {
         await this.context.globalState.update(readingKey, undefined);
@@ -129,7 +133,12 @@ export class Session {
 
   private async generate(request: Generation) {
     if (this.pending || this.loading) return;
-    const pending = {id:generationId(request), request, draft:'', repairing:false, controller:new AbortController()};
+    const retry = JSON.stringify(this.retryDraft?.request) === JSON.stringify(request) ? this.retryDraft : undefined;
+    let completedDraft = retry?.draft;
+    this.retryDraft = undefined;
+    const pending = {
+      id:generationId(request), request, draft:completedDraft?.body ?? '', repairing:!!retry, controller:new AbortController(),
+    };
     this.pending = pending;
     this.lastFailure = undefined;
     this.post({type:'started',pending:publicPending(pending)});
@@ -145,7 +154,8 @@ export class Session {
       const narrator = new NarrativeGenerator(provider);
       const engine = new GameEngine(xianxia, narrator, this.saves);
       const stream = {
-        signal,
+        signal, retry,
+        onDraft: (draft: NarrationDraft) => { completedDraft = draft; },
         onText: (delta: string) => {
           pending.draft += delta;
           this.post({type:'text',id:pending.id,delta});
@@ -169,9 +179,11 @@ export class Session {
           await this.show(latest);
         }
       }
+      const message = describe(error);
+      if (canRetry && completedDraft) this.retryDraft = {request, draft:completedDraft, reason:signal.aborted && retry ? retry.reason : message};
       this.lastFailure = signal.aborted
         ? {type:'cancelled',id:pending.id,request}
-        : {type:'failed',id:pending.id,request:canRetry ? request : undefined,message:describe(error)};
+        : {type:'failed',id:pending.id,request:canRetry ? request : undefined,message};
       this.pending = undefined;
       this.post(this.lastFailure);
     } finally {
@@ -226,7 +238,8 @@ function readerView(save: GameSave): ReaderGame {
     turns: turns.map(turn => ({
       number:turn.number, title:turn.title, body:turn.body, action:turn.action?.text,
       location:turn.changes.scene.location, minute:turn.changes.scene.minute,
-      present:turn.changes.scene.present, options:turn.options,
+      present:turn.changes.scene.present,
+      options:turn.number === save.revision ? availableOptions(turn, state.player.profile.name) : turn.options,
     })),
   };
 }

@@ -7,7 +7,7 @@ import { GameEngine, type Narrative, type PlayerAction } from '@devrealm/core';
 import { NarrativeGenerator } from '@devrealm/narrative';
 import { JsonSaveStore } from '@devrealm/storage';
 import { xianxia } from '@devrealm/world-xianxia';
-import { frame } from '../fixtures/chronicle';
+import { currentMinute, frame } from '../fixtures/chronicle';
 import { mockProvider } from '../fixtures/mock-provider';
 
 const profile = {name:'陆长生', address:'', origin:'servant', background:''} as const;
@@ -25,17 +25,18 @@ const refused = {
 };
 
 function reply(prompt: string) {
+  const start = currentMinute(prompt);
   const round = Number([...prompt.matchAll(/--- 第 (\d+) 回/gu)].at(-1)?.[1]) + 1;
   const currentAction = prompt.split('【本回合主角行动】\n')[1]?.split('\n\n')[0];
   const scene = {location:remoteScene, elapsedMinutes:60, present:[] as string[]};
-  const base = {scene, options:[], facts:[]};
+  const base = {scene, options:['查探下一处落脚点'], facts:[]};
 
   if (round === 1) {
     const agreed = currentAction?.includes('引走巡守');
     const event = agreed ? helped : refused;
     expect(prompt).toContain('弄清兄长在赤水失踪的真相');
     expect(prompt).toContain('说话短促直切要害');
-    return frame(event.statement + '入夜后他随采药车队去了雁回岭。', {
+    return frame(start, event.statement + '入夜后他随采药车队去了雁回岭。', {
       ...base,
       recap:event.statement,
       story:{
@@ -48,7 +49,7 @@ function reply(prompt: string) {
   if (round === 2) {
     expect(prompt).toContain('【可选幕后进展');
     expect(prompt).toContain('"id":"missing-shen"');
-    return frame('雁回岭一早起了霜，陆长生帮采药人把箩筐移到檐下。', {
+    return frame(start, '雁回岭一早起了霜，陆长生帮采药人把箩筐移到檐下。', {
       ...base,
       story:{
         characters:[{id:'shen-qinghe', situation:'按自己的查访计划赶到赤水北滩，在老水闸下找到了通行痕迹。'}],
@@ -71,7 +72,7 @@ function reply(prompt: string) {
     expect(agreed || prompt.includes('"basis":"declined-shen"')).toBe(true);
     const outcome = '腰牌所刻时辰正是巡舟换班，也是北滩水闸底露出通道的片刻。';
     const ending = agreed ? '沈青禾从闸底伸出手，接过他湿透的符纸，将他拽上岸。' : '此处无人等他。陆长生只得舍下行囊，游过横在闸口的暗流。';
-    return frame(outcome + ending, {
+    return frame(start, outcome + ending, {
       ...base, scene:{...scene, location:'赤水北滩 · 水闸', present:agreed ? ['沈青禾'] : []},
       story:{
         threads:[{id:'missing-shen', summary:'北滩的进出通道已查明，失踪案的下一步须从巡舟值守人查起。'}],
@@ -81,7 +82,7 @@ function reply(prompt: string) {
   }
 
   expect(prompt).not.toContain('【人物关系');
-  return frame(`山风吹过采药棚。陆长生试着辨认第 ${round} 日取来的药茎。`, {
+  return frame(start, `山风吹过采药棚。陆长生试着辨认第 ${round} 日取来的药茎。`, {
     ...base,
     facts:[{id:`herb-${round}`, statement:`第 ${round} 日取来的药茎晒干后呈青灰色。`, about:['雁回岭','药茎'], kind:'observed'}],
   });
@@ -90,7 +91,10 @@ function reply(prompt: string) {
 describe('阶段 2 人物与长期记忆', () => {
   let directory: string;
   let store: JsonSaveStore;
-  const make = (respond = reply) => new GameEngine(xianxia, new NarrativeGenerator(mockProvider(messages => respond(messages[1].content))), new JsonSaveStore(directory));
+  const make = (respond = reply) => new GameEngine(xianxia, new NarrativeGenerator(mockProvider(messages => {
+    const prompt = messages[1].content;
+    return prompt.startsWith('{') ? JSON.stringify({options:[]}) : respond(prompt);
+  })), new JsonSaveStore(directory));
   const file = (id: string) => join(directory, id + '.json');
 
   beforeEach(async () => {
@@ -130,7 +134,7 @@ describe('阶段 2 人物与长期记忆', () => {
     const before = await readFile(file(id), 'utf8');
     const action = free('收好腰牌，去柜前避雨');
     const scene = {location:'青云宗 · 外院', elapsedMinutes:1, present:['沈青禾']};
-    const output = (story: Narrative['story']) => () => frame('陆长生收好腰牌，躲到柜前檐下。', {scene, facts:[], options:[], story});
+    const output = (story: Narrative['story']) => (prompt: string) => frame(currentMinute(prompt), '陆长生收好腰牌，躲到柜前檐下。', {scene, facts:[], options:[], story});
     await expect(make(output({characters:[{id:'shen-qinghe', name:'从未存在的另一人'}]}))
       .submitAction(id, 0, action)).rejects.toThrow('姓名');
     await expect(make(output({relationships:[{from:'shen-qinghe', to:'player', attitude:'前嫌尽释', basis:'no-shared-event'}]}))
@@ -148,6 +152,65 @@ describe('阶段 2 人物与长期记忆', () => {
     expect(updated.state.story?.characters.find(entry => entry.id === 'shen-qinghe')?.demeanor).toBe('经此变故后越发慎言，问话更直接。');
   });
 
+  it('无关联人物的经历不阻塞正文、选项和其他有效记录落盘', async () => {
+    const id = randomUUID();
+    const experience = {...helped, characterIds:['shen-qinghe'], topics:[...helped.topics]};
+    const body = `${experience.statement}随后他独自去檐下避雨。`;
+    const engine = make(prompt => frame(currentMinute(prompt), body, {
+      scene:{location:'青云宗 · 外院', elapsedMinutes:10, present:[]},
+      options:['雨停后去试剑坪'],
+      facts:[{id:'rain-at-court', statement:'外院下雨了。', about:['外院'], kind:'observed'}],
+      story:{
+        experiences:[experience, {...experience, id:'waited-alone', statement:'陆长生独自在檐下避雨。', characterIds:[]}],
+        relationships:[
+          {from:'shen-qinghe', to:'player', attitude:'记得这次援手。', basis:experience.id},
+          {from:'meng-qi', to:'player', attitude:'心生感激。', basis:'waited-alone'},
+        ],
+      },
+    }));
+    await engine.startGame(id, profile);
+    const saved = await engine.submitAction(id, 0, free('引开巡守，然后去檐下避雨'));
+    expect(saved.turns[1]).toMatchObject({body, options:[{text:'雨停后去试剑坪'}]});
+    expect(saved.state.facts.at(-1)?.id).toBe('rain-at-court');
+    expect(saved.state.story?.experiences.map(entry => entry.id)).toEqual([experience.id]);
+    expect(saved.state.story?.relationships.map(entry => entry.basis)).toEqual([experience.id]);
+    expect(await store.load(id)).toEqual(saved);
+  });
+
+  it('已保存的经历可被引用，新经历撞号时分配新标识并更新关系依据', async () => {
+    const id = randomUUID();
+    const original = {...helped, characterIds:['shen-qinghe'], topics:[...helped.topics]};
+    const scene = {location:'青云宗 · 外院', elapsedMinutes:1, present:['沈青禾']};
+    const first = make(prompt => frame(currentMinute(prompt), original.statement, {scene, options:[], facts:[], story:{experiences:[original]}}));
+    await first.startGame(id, profile);
+    await first.submitAction(id, 0, free('引开巡守'));
+
+    const repeated = make(prompt => frame(currentMinute(prompt), '沈青禾提起藏腰牌的旧事。', {
+      scene, facts:[], options:[], story:{experiences:[original], relationships:[
+        {from:'shen-qinghe', to:'player', attitude:'感念旧日援手。', basis:original.id},
+      ]},
+    }));
+    const recalled = await repeated.submitAction(id, 1, free('提起藏腰牌的旧事'));
+    expect(recalled.turns[2].changes.story?.experiences).toBeUndefined();
+    expect(recalled.state.story?.relationships[0].basis).toBe(original.id);
+
+    const next = {...original, statement:'陆长生把巡查簿交给沈青禾。'};
+    const followup = make(prompt => frame(currentMinute(prompt), next.statement, {scene, facts:[], options:[], story:{
+      experiences:[next], relationships:[{from:'shen-qinghe', to:'player', attitude:'愿意分享查访线索。', basis:next.id}],
+    }}));
+    const action = free('交出巡查簿');
+    const saved = await followup.submitAction(id, 2, action);
+    const newId = saved.state.story?.experiences[1].id;
+    expect(newId).toBeDefined();
+    expect(newId).not.toBe(original.id);
+    expect(saved.state.story?.experiences).toEqual([
+      {...original, sourceTurn:1}, {...next, id:newId, sourceTurn:3},
+    ]);
+    expect(saved.state.story?.relationships[0]).toMatchObject({basis:newId, sourceTurn:3});
+    expect(await store.load(id)).toEqual(saved);
+    expect(await followup.submitAction(id, 2, action)).toEqual(saved);
+  });
+
   it('可继续不含 demeanor 的旧人物存档，并兼容阶段一原存档与校验损坏', async () => {
     const legacyId = randomUUID();
     const legacy = await make().startGame(legacyId, profile);
@@ -162,7 +225,7 @@ describe('阶段 2 人物与长期记忆', () => {
     delete opened.turns[0].changes.story;
     await writeFile(file(id), JSON.stringify(opened));
     expect(await store.load(id)).toEqual(opened);
-    const engine = make(() => frame('陆长生望着外院晨雾。', {
+    const engine = make(prompt => frame(currentMinute(prompt), '陆长生望着外院晨雾。', {
       scene:{location:'青云宗 · 外院', elapsedMinutes:4, present:['沈青禾']}, options:[], facts:[],
     }));
     const saved = await engine.submitAction(id, 0, free('稍等片刻'));

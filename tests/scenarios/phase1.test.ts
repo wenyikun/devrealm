@@ -7,7 +7,7 @@ import { GameEngine, type PlayerAction } from '@devrealm/core';
 import { NarrativeGenerator } from '@devrealm/narrative';
 import { JsonSaveStore } from '@devrealm/storage';
 import { xianxia } from '@devrealm/world-xianxia';
-import { chronicle, firstFact, frame } from '../fixtures/chronicle';
+import { chronicle, currentMinute, firstFact, frame, timeAt } from '../fixtures/chronicle';
 import { mockProvider } from '../fixtures/mock-provider';
 
 const profile = {name:'陆长生',address:'',origin:'village',background:''} as const;
@@ -68,22 +68,22 @@ describe('阶段 1 叙事与存档', () => {
       signal:controller.signal,onText:() => controller.abort(),
     })).rejects.toMatchObject({name:'AbortError'});
     await expect(setup(() => '模型连接中途停了').submitAction(saveId,0,request)).rejects.toThrow('完整');
-    await expect(setup(() => frame('柴房里根本没有断剑。',{
+    await expect(setup(() => frame(initial.state.scene.minute, '柴房里根本没有断剑。',{
       scene:{location:initial.state.scene.location,elapsedMinutes:0,present:[]}, options:[],
       facts:[{id:'fallen-sword-jade',statement:'柴房里只掉下一块普通石头。',about:['断剑'],kind:'observed'}],
     })).submitAction(saveId,0,request)).rejects.toThrow('冲突');
-    await expect(setup(() => frame('陆长生一夜直接筑基。',{
+    await expect(setup(() => frame(initial.state.scene.minute, '陆长生一夜直接筑基。',{
       scene:{location:initial.state.scene.location,elapsedMinutes:60,present:[]}, options:[],
       facts:[], realm:'筑基初期',
     })).submitAction(saveId,0,request)).rejects.toThrow('境界');
     expect(await readFile(join(directory,saveId + '.json'),'utf8')).toBe(before);
     const body = '孟老七从怀里取出旧碗，交到陆长生手里。';
-    const {location, present} = initial.state.scene;
+    const {location, present, minute} = initial.state.scene;
     let attempts = 0;
     const recovering = setup(messages => {
       if (++attempts === 1) return body;
       expect(JSON.parse(messages[1].content).body).toBe(body);
-      return JSON.stringify({options:[], scene:{location, present, elapsedMinutes:2}, facts:[firstFact]});
+      return JSON.stringify({options:[], scene:{location, present, endTime:timeAt(minute + 2)}, facts:[firstFact]});
     });
     const once = await recovering.submitAction(saveId,0,request);
     expect(attempts).toBe(2);
@@ -126,8 +126,9 @@ describe('阶段 1 叙事与存档', () => {
       const engine = setup(messages => {
         expect(messages[0].content).toContain('用自然的第三人称写开篇与续写');
         expect(messages[1].content).toContain('姓名：' + character.name);
-        return frame('沈霁把补了一半的伞放低，避开檐头的雨水。',{
-          title:'檐下故人', scene:{location:'青云坊市 · 河埠',elapsedMinutes:0,present:[]},options:[],facts:[],
+        expect(messages[1].content).toContain('性别：男');
+        return frame(currentMinute(messages[1].content), '沈霁把补了一半的伞放低，避开檐头的雨水。',{
+          title:'檐下故人', scene:{location:'青云坊市 · 河埠',elapsedMinutes:0,present:[]},options:['把伞送到渡口'],facts:[],
         });
       });
       const save = await engine.startGame(id,character);
@@ -143,7 +144,7 @@ describe('阶段 1 叙事与存档', () => {
 
   it('允许按步突破境界并在重开后正确校验恢复', async () => {
     await setup().startGame(saveId, profile);
-    const engine = setup(() => frame('陆长生按《引气诀》吐纳一夜，终于引得一缕微弱灵气入脉。', {
+    const engine = setup(messages => frame(currentMinute(messages[1].content), '陆长生按《引气诀》吐纳一夜，终于引得一缕微弱灵气入脉。', {
       scene: {location: '青石村 · 陆家旧院', elapsedMinutes: 360, present: []},
       options: ['稳固初成的一丝灵气'],
       facts: [{id: 'entered-qi-1', statement: '主角借玉片灵气与《引气诀》踏入炼气一层。', about: ['主角', '引气诀'], kind: 'observed'}],
